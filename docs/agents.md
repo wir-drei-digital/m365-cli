@@ -94,7 +94,9 @@ them, and do not open them with other tools unless the user asked for it.
   invitation with `--no-notify` only when the user wants nothing sent.
 - Kind `conflict` on `event update` or `event delete`: someone changed the event since it was read
   and nothing changed. List it again, check that the change still makes sense, then retry once.
-  `--etag <etag>` (from `--json`) changes the event only if it is still as you saw it.
+  `--etag <etag>` (from `--json`) changes or deletes the event only if it is still as you saw it.
+  For deletes this is best effort: Microsoft does not check the etag on delete, so the CLI reads
+  the event again just before deleting, and a change in that last moment is not caught.
 - A ref from a listing is one occurrence of a series and changes alone. Use `--series` only when
   the user asked to change or delete the whole series.
 

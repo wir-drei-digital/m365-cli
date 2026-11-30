@@ -322,7 +322,13 @@ m365 week                                   # read it again, then retry
 ```
 
 `--etag <etag>` (from `--json`) changes the event only if it is still exactly as you saw it.
-`event delete` sends `If-Match` too.
+
+Deletes are protected less: Microsoft ignores `If-Match` on `DELETE` (measured: a stale etag
+still deletes). `event delete` therefore reads the event once more right before deleting it and
+answers `conflict` (without an HTTP status) if the etag changed since the first read, or since
+the listing with `--etag`; if someone added attendees meanwhile, the fresh read makes it class
+`send`. This is best effort: a change in the moment between that read and the delete is not
+caught, and Microsoft deletes the changed event.
 
 **Series.** A ref from a listing is one occurrence; changing or deleting it affects only that
 occurrence. `--series` applies the change to the whole series; a series itself (given by its
@@ -419,7 +425,7 @@ device code) on stderr before that line. Branch on `kind`:
 | `consent_required` | admin consent missing; the message names `auth consent-url`                   |
 | `forbidden`        | 403; also "this is a Microsoft 365 group, not a shared mailbox"               |
 | `not_found`        | 404/410; under `/users/<mailbox>/` also "no access, or permissions still propagating" |
-| `conflict`         | 412: the item changed since it was read (`event update`, `event delete`)       |
+| `conflict`         | the item changed since it was read: 412 on `event update`; on `event delete` found by reading again (best effort) |
 | `validation`       | other 4xx; an unexpected 3xx (names the `Location`)                           |
 | `rate_limited`     | 429 after the retry budget, or a remembered throttle still running            |
 | `server`           | 5xx                                                                           |

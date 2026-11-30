@@ -198,7 +198,11 @@ func (g *Graph) CalendarEvents(key string) []Event {
 
 // TouchEvent changes an event as someone else would: its etag changes, so a
 // write with the old etag gets 412.
-func (g *Graph) TouchEvent(key, id string) bool {
+func (g *Graph) TouchEvent(key, id string) bool { return g.ChangeEvent(key, id, func(*Event) {}) }
+
+// ChangeEvent applies f to an event as someone else would, and changes its
+// etag.
+func (g *Graph) ChangeEvent(key, id string, f func(*Event)) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	cs := g.cal[strings.ToLower(key)]
@@ -209,6 +213,7 @@ func (g *Graph) TouchEvent(key, id string) bool {
 	if e == nil {
 		return false
 	}
+	f(e)
 	e.Version++
 	return true
 }
@@ -574,7 +579,9 @@ func applyEvent(e *Event, body []byte) bool {
 }
 
 func (g *Graph) serveEvent(w http.ResponseWriter, r *http.Request, cs *calStore, e *Event, segs []string, body []byte, loc *time.Location, zone string) {
-	if m := r.Header.Get("If-Match"); m != "" && m != etag(e) {
+	// Graph honours If-Match on PATCH and ignores it on DELETE (measured: a
+	// stale etag still deletes).
+	if m := r.Header.Get("If-Match"); m != "" && m != etag(e) && r.Method != "DELETE" {
 		graphError(w, 412, "ErrorIrresolvableConflict")
 		return
 	}

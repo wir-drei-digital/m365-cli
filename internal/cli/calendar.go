@@ -168,10 +168,18 @@ func (s *mailSession) facts(e graphEvent) eventFacts {
 
 func eventPath(id string) string { return "/events/" + url.PathEscape(id) }
 
+// deleteCheckSelect is what the read right before a delete needs: the etag
+// (always returned) and the fields of the class decision.
+const deleteCheckSelect = "id,attendees,organizer,isOrganizer,isCancelled,type"
+
 // getEvent reads one event with the fields the class decision needs.
 func (s *mailSession) getEvent(id string) (graphEvent, error) {
+	return s.getEventSelect(id, eventSelect)
+}
+
+func (s *mailSession) getEventSelect(id, sel string) (graphEvent, error) {
 	var e graphEvent
-	resp, err := s.do("GET", eventPath(id), url.Values{"$select": {eventSelect}}, nil)
+	resp, err := s.do("GET", eventPath(id), url.Values{"$select": {sel}}, nil)
 	if err != nil {
 		return e, err
 	}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -50,6 +51,7 @@ const (
 	evPlan    = "ev-plan"    // in three days, organized with Ben
 	evTeam    = "ev-team"    // tomorrow, in the calendar "Team"
 	evOffice  = "ev-office"  // today, in the shared mailbox office
+	evSolo2   = "ev-solo2"   // in five days, alone
 )
 
 func seedCalendar(g *testfake.Graph) {
@@ -63,6 +65,7 @@ func seedCalendar(g *testfake.Graph) {
 		{ID: evPlan, Subject: "Planning", Start: at(3, 11, 0), End: at(3, 12, 0), IsOrganizer: true, Organizer: me,
 			Attendees: []testfake.Attendee{{Name: "Ben Example", Address: "ben@example.com", Response: "accepted"}},
 			OnlineURL: "https://teams.example.com/meet/plan"},
+		{ID: evSolo2, Subject: "Haircut", Start: at(5, 17, 0), End: at(5, 17, 30), IsOrganizer: true, Organizer: me},
 		{ID: evTeam, Calendar: "cal-team", Subject: "Team lunch", Start: at(1, 12, 0), End: at(1, 13, 0), IsOrganizer: true, Organizer: me},
 	})
 	g.SeedCalendar("office@example.com", nil, []testfake.Event{
@@ -142,7 +145,7 @@ func TestCalendarWeek(t *testing.T) {
 
 	out := jsonOut(t, e.run("week", "--json"))
 	evs := out["events"].([]any)
-	if len(evs) != 4 || out["complete"] != true || out["account"] != "work" {
+	if len(evs) != 5 || out["complete"] != true || out["account"] != "work" {
 		t.Fatalf("%v", out)
 	}
 	first := evs[0].(map[string]any)
@@ -512,6 +515,75 @@ func TestEventDelete(t *testing.T) {
 	}
 	if _, found := g2.CalendarEvent("me", evPlan); found {
 		t.Fatal("still there")
+	}
+}
+
+// Graph ignores If-Match on DELETE (measured). The CLI reads the event
+// again right before deleting and compares etags; that catches a change
+// since the listing (--etag) or since the class decision, but not one in
+// the last moment before the DELETE.
+func TestEventDeleteChangedMeanwhile(t *testing.T) {
+	e, g := calEnv(t)
+	out := jsonOut(t, e.run("week", "--json"))
+	listed := out["events"].([]any)[2].(map[string]any)
+	if listed["id"] != evDentist {
+		t.Fatalf("%v", listed)
+	}
+
+	// Changed since the listing: --etag from the listing catches it.
+	g.TouchEvent("me", evDentist)
+	before := len(g.Requests())
+	m := expectErr(t, e.run("event", "delete", "work/e3", "--force", "--etag", listed["etag"].(string)), 1, "conflict")
+	if !strings.Contains(m["error"].(string), "changed the event") || countReq(g, before, "DELETE", "/") != 0 {
+		t.Fatal(m)
+	}
+
+	// Changed between the class decision and the DELETE: the re-read
+	// catches it.
+	var gets atomic.Int32
+	g.SetHandler(func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/events/"+evDentist) && gets.Add(1) == 2 {
+			g.TouchEvent("me", evDentist)
+		}
+		return false
+	})
+	before = len(g.Requests())
+	expectErr(t, e.run("event", "delete", "work/e3", "--force"), 1, "conflict")
+	if countReq(g, before, "DELETE", "/") != 0 || countReq(g, before, "GET", "/events/"+evDentist) != 2 {
+		t.Fatal("the re-read must come right before the DELETE, and a mismatch must stop it")
+	}
+
+	// Someone added an attendee meanwhile: the fresh read makes it send,
+	// and policy.send is false.
+	gets.Store(0)
+	g.SetHandler(func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/events/"+evDentist) && gets.Add(1) == 2 {
+			g.ChangeEvent("me", evDentist, func(ev *testfake.Event) {
+				ev.Attendees = append(ev.Attendees, testfake.Attendee{Address: "ben@example.com"})
+			})
+		}
+		return false
+	})
+	before = len(g.Requests())
+	m = expectErr(t, e.run("event", "delete", "work/e3", "--force"), 2, "refused")
+	if !strings.Contains(m["error"].(string), "policy.send") || countReq(g, before, "DELETE", "/") != 0 {
+		t.Fatal(m)
+	}
+	if _, ok := g.CalendarEvent("me", evDentist); !ok {
+		t.Fatal("deleted despite the refusal")
+	}
+
+	// The remaining race: a change in the last moment reaches Graph with a
+	// stale If-Match, and Graph deletes anyway.
+	g.SetHandler(func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method == "DELETE" {
+			g.TouchEvent("me", evSolo2)
+		}
+		return false
+	})
+	expectOK(t, e.run("event", "delete", evSolo2, "--force"))
+	if _, ok := g.CalendarEvent("me", evSolo2); ok {
+		t.Fatal("Graph deletes despite a stale If-Match")
 	}
 }
 

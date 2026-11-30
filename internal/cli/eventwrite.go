@@ -417,7 +417,11 @@ func (a *app) eventDeleteCommand() *cobra.Command {
 		Long: "Delete an event: class delete, needs --force. When you organize it and it has\n" +
 			"attendees, Exchange sends them a cancellation; when it is an invitation from someone\n" +
 			"else, deleting it declines. Both are class send and need policy.send as well.\n" +
-			"A ref from a listing is one occurrence; --series deletes the whole series.",
+			"A ref from a listing is one occurrence; --series deletes the whole series.\n\n" +
+			"Microsoft does not protect deletes with the etag. The CLI reads the event again right\n" +
+			"before deleting and stops with kind conflict if it changed since it was read (or\n" +
+			"since the listing, with --etag). This is best effort: a change in the last moment\n" +
+			"before the delete is not caught.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			spec := lookupSpec("event delete")
@@ -442,10 +446,28 @@ func (a *app) eventDeleteCommand() *cobra.Command {
 					return err
 				}
 			}
-			h := http.Header{}
-			if ev.ETag != "" {
-				h.Set("If-Match", ev.ETag)
+			// Graph ignores If-Match on DELETE (measured), so the CLI reads
+			// the event once more right before deleting it: a change since
+			// the listing (--etag) or since the class decision stops here.
+			// A change in the last moment is not caught.
+			want := ev.ETag
+			if cmd.Flags().Changed("etag") {
+				want = flagString(cmd, "etag")
 			}
+			fresh, err := s.getEventSelect(ev.ID, deleteCheckSelect)
+			if err != nil {
+				return err
+			}
+			if fc := deleteClass(s.facts(fresh)); fc == ClassSend && class != ClassSend {
+				class = fc
+				if err := a.checkRisk(cmd, a.t("event.what_notifies", spec.Command), class, spec.LeavesMailbox, acct); err != nil {
+					return err
+				}
+			}
+			if fresh.ETag == "" || fresh.ETag != want {
+				return api.New(api.KindConflict, a.t("event.conflict"))
+			}
+			h := http.Header{"If-Match": {fresh.ETag}}
 			if _, err := s.doHeaders(http.MethodDelete, eventPath(ev.ID), nil, nil, h); err != nil {
 				return a.eventErr(err)
 			}
@@ -470,6 +492,7 @@ func (a *app) eventDeleteCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().Bool("series", false, "delete the whole series, not one occurrence")
+	cmd.Flags().String("etag", "", "delete only if the event still has this etag (from --json)")
 	cmd.Flags().String("mailbox", "", "shared mailbox: an alias from account.<name>.mailboxes, or its address")
 	return cmd
 }
