@@ -337,7 +337,7 @@ make build            # bin/m365 (CGO_ENABLED=0); CLIENT_ID=... VERSION=... to e
 make build-proxyonly  # bin/m365-proxyonly
 make test             # go test ./...
 make golden           # regenerate the catalog golden file after reviewing the diff
-make check            # vet, staticcheck, tests (both builds), cross-compile: what CI runs
+make check            # gofmt, vet, staticcheck, tests (both builds), cross-compile: what CI runs
 ```
 
 `e2e/` builds the real binary and drives it against a fake Graph and a fake identity provider on

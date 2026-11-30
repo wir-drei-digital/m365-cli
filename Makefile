@@ -1,4 +1,4 @@
-.PHONY: build build-proxyonly test race check cross golden proxyonly-deps history secrets
+.PHONY: build build-proxyonly test race check cross golden proxyonly-deps history secrets fmt
 
 MODULE   := github.com/wir-drei-digital/m365-cli
 VERSION  ?= dev
@@ -41,6 +41,11 @@ proxyonly-deps:
 		echo "proxyonly build links sign-in or token code"; exit 1; \
 	else echo "proxyonly-deps: ok"; fi
 
+# gofmt over the tracked Go files (untracked local experiments are skipped).
+fmt:
+	@out="$$(gofmt -l $$(git ls-files '*.go'))"; \
+	if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; else echo "fmt: ok"; fi
+
 history:
 	go run ./tools/scanhistory
 
@@ -50,6 +55,7 @@ secrets:
 
 # What CI runs.
 check:
+	$(MAKE) fmt
 	go vet ./...
 	go vet -tags proxyonly ./...
 	go run honnef.co/go/tools/cmd/staticcheck@latest ./...

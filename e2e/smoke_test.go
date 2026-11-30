@@ -94,7 +94,7 @@ func TestConfigAndAccounts(t *testing.T) {
 
 	// M365_CONFIG relocates the file.
 	alt := filepath.Join(t.TempDir(), "alt", "config.json")
-	r = e.set("M365_CONFIG=" + alt).run("config", "path")
+	r = e.set("M365_CONFIG="+alt).run("config", "path")
 	expectOK(t, r)
 	if strings.TrimSpace(r.stdout) != alt {
 		t.Fatalf("M365_CONFIG: %q", r.stdout)
