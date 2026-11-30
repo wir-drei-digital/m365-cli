@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -393,4 +395,29 @@ func TestCalendarWritesRefusedInProxyMode(t *testing.T) {
 	if len(g.Requests()) != before {
 		t.Fatal("refusals sent requests")
 	}
+}
+
+// A timezone in the file that is not a real zone stops Graph commands (the
+// calendar would be read in the wrong zone) but not config set, which fixes
+// it.
+func TestBadTimezoneInFile(t *testing.T) {
+	g := testfake.NewGraph()
+	defer g.Close()
+	ta := newTestApp(t, "M365_MODE=proxy", "M365_URL="+g.URL())
+	if err := os.MkdirAll(filepath.Dir(ta.env["M365_CONFIG"]), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(ta.env["M365_CONFIG"], []byte(`{"timezone":"Local"}`), 0o600)
+	m := ta.run("me").wantErr(t, 2, "usage")
+	if !strings.Contains(m["error"].(string), "Local") || len(g.Requests()) != 0 {
+		t.Fatal(m)
+	}
+	if proxyOnlyBuild {
+		return // config set needs local mode
+	}
+	ta.env["M365_MODE"] = "local"
+	ta.run("config", "set", "timezone", "Local").wantErr(t, 2, "usage")
+	ta.run("config", "set", "timezone", "Europe/Zurich").ok(t)
+	ta.env["M365_MODE"] = "proxy"
+	ta.run("me").ok(t)
 }

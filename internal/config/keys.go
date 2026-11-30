@@ -22,6 +22,17 @@ var nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 // Names appear in refs ("work/12"), so they cannot contain "/".
 func ValidName(s string) bool { return nameRe.MatchString(s) }
 
+// ValidTimezone reports whether s names a real IANA zone. "" and "Local"
+// are refused: LoadLocation accepts them, but they mean UTC and whatever the
+// machine is set to, and neither can go into Graph's timezone preference.
+func ValidTimezone(s string) bool {
+	if s == "" || s == "Local" {
+		return false
+	}
+	_, err := time.LoadLocation(s)
+	return err == nil
+}
+
 // ValidKeys lists the key patterns `config set` and `config unset` accept.
 var ValidKeys = []string{
 	"default_account",
@@ -71,7 +82,7 @@ func Set(c *Config, key, value string) error {
 		c.DefaultAccount = value
 		return nil
 	case "timezone":
-		if _, err := time.LoadLocation(value); err != nil || value == "" {
+		if !ValidTimezone(value) {
 			return &Err{MsgKey: "config.bad_timezone", Args: []any{value}}
 		}
 		c.Timezone = value

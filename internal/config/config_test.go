@@ -195,6 +195,8 @@ func TestSetUnset(t *testing.T) {
 		{"account.a/b.login", "someone@example.com", "config.bad_name"},
 		{"default_account", "ghost", "config.no_such_account"},
 		{"timezone", "Mars/Olympus", "config.bad_timezone"},
+		{"timezone", "Local", "config.bad_timezone"},
+		{"timezone", "", "config.bad_timezone"},
 		{"lang", "fr", "config.bad_lang"},
 		{"account.work.mailboxes.work", "office@example.com", "config.alias_is_account"},
 	}
@@ -405,5 +407,35 @@ func TestResolveUnreadableLocationInProxyMode(t *testing.T) {
 	}
 	if _, err := Resolve(envMap(map[string]string{"M365_CONFIG": p}), false); err == nil {
 		t.Fatal("local mode reports it")
+	}
+}
+
+// A timezone in the file that is not a real IANA zone ("Local", unknown)
+// does not stop the CLI (config set must still work to fix it), but is
+// reported, and the default stays in effect.
+func TestResolveRejectsBadTimezone(t *testing.T) {
+	for _, tz := range []string{"Local", "Mars/Olympus"} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "config.json")
+		if err := Save(path, &Config{Timezone: tz}); err != nil {
+			t.Fatal(err)
+		}
+		r, err := Resolve(func(k string) string {
+			if k == "M365_CONFIG" {
+				return path
+			}
+			return ""
+		}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Timezone != DefaultTimezone || r.TimezoneErr == nil || r.TimezoneErr.MsgKey != "config.bad_timezone" {
+			t.Fatalf("%s: %q %v", tz, r.Timezone, r.TimezoneErr)
+		}
+	}
+	for _, tz := range []string{"UTC", "Europe/Zurich", "America/New_York"} {
+		if !ValidTimezone(tz) {
+			t.Errorf("%s should be valid", tz)
+		}
 	}
 }

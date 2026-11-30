@@ -18,6 +18,10 @@ type Resolved struct {
 	ReadOnlyEnv bool   // M365_READ_ONLY=1
 	Lang        string // en or de
 	Timezone    string
+	// TimezoneErr is set when the file names a timezone that is not a real
+	// IANA zone; Timezone then stays the default and Graph commands refuse
+	// until it is fixed (config commands keep working to fix it).
+	TimezoneErr *Err
 	ClientIDEnv string // M365_CLIENT_ID
 
 	GraphBase       string // effective Graph base URL (local mode)
@@ -97,7 +101,11 @@ func Resolve(getenv func(string) string, forceProxy bool) (*Resolved, error) {
 
 	r.Timezone = DefaultTimezone
 	if c.Timezone != "" {
-		r.Timezone = c.Timezone
+		if ValidTimezone(c.Timezone) {
+			r.Timezone = c.Timezone
+		} else {
+			r.TimezoneErr = &Err{MsgKey: "config.bad_timezone", Args: []any{c.Timezone}}
+		}
 	}
 
 	r.GraphBase = DefaultGraphBase
