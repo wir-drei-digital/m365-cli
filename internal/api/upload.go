@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -49,6 +50,35 @@ func (c *Client) PutChunk(ctx context.Context, uploadURL string, chunk []byte, s
 	if err != nil {
 		return nil, New(KindValidation, c.t("api.upload_url_refused", "?"))
 	}
+	maxWait := c.MaxWait
+	if maxWait == 0 {
+		maxWait = 60 * time.Second
+	}
+	sleep := c.Sleep
+	if sleep == nil {
+		sleep = time.Sleep
+	}
+	// A PUT of the same range is idempotent, so a throttled chunk is sent
+	// once more after Retry-After (bounded by MaxWait).
+	for attempt := 1; ; attempt++ {
+		r, err := c.putChunkOnce(ctx, u, uploadURL, chunk, start, total)
+		var apiErr *Error
+		if attempt == 1 && errors.As(err, &apiErr) && apiErr.Status == 429 && r != nil {
+			wait := retryAfter(r.Header, c.now(), time.Second)
+			if wait <= maxWait && ctx.Err() == nil {
+				wait += jitter()
+				c.Log.Printf("PUT %s: HTTP 429, waiting %s", u.Hostname(), wait.Round(time.Millisecond))
+				sleep(wait)
+				continue
+			}
+		}
+		return r, err
+	}
+}
+
+// putChunkOnce sends one PUT. On an error answer it returns the response
+// too, so the caller can read Retry-After.
+func (c *Client) putChunkOnce(ctx context.Context, u *url.URL, uploadURL string, chunk []byte, start, total int64) (*Response, error) {
 	what := "PUT " + u.Hostname()
 	timeout := c.Timeout
 	if timeout == 0 {
@@ -88,11 +118,11 @@ func (c *Client) PutChunk(ctx context.Context, uploadURL string, chunk []byte, s
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
 		return r, nil
 	case resp.StatusCode >= 300 && resp.StatusCode < 400:
-		return nil, &Error{Kind: KindValidation, Status: resp.StatusCode, Details: details(r),
+		return r, &Error{Kind: KindValidation, Status: resp.StatusCode, Details: details(r),
 			Message: c.t("api.redirect", "PUT", u.Hostname(), resp.StatusCode, location(resp.Header.Get("Location")))}
 	case resp.StatusCode == 429 || resp.StatusCode == 503:
-		return nil, &Error{Kind: KindRateLimited, Status: resp.StatusCode, Details: details(r),
+		return r, &Error{Kind: KindRateLimited, Status: resp.StatusCode, Details: details(r),
 			Message: c.t("api.upload_throttled", u.Hostname())}
 	}
-	return nil, c.statusError(Request{Method: http.MethodPut, Path: "/" + u.Hostname()}, r)
+	return r, c.statusError(Request{Method: http.MethodPut, Path: "/" + u.Hostname()}, r)
 }

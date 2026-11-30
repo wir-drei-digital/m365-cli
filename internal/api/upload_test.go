@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCheckUploadURL(t *testing.T) {
@@ -67,5 +68,36 @@ func TestPutChunkNoAuthorization(t *testing.T) {
 	e, ok := err.(*Error)
 	if !ok || e.Kind != KindValidation || strings.Contains(e.Message, "authtoken") {
 		t.Fatalf("%v", err)
+	}
+}
+
+// A throttled chunk is sent once more after Retry-After; PUT of the same
+// range is idempotent. A second 429 ends the upload.
+func TestPutChunkRetriesOnceOn429(t *testing.T) {
+	f := newFake(t, func(n int, w http.ResponseWriter, r *http.Request) {
+		io.ReadAll(r.Body)
+		if n == 1 || n >= 3 {
+			w.Header().Set("Retry-After", "2")
+			graphErr(w, 429, "ApplicationThrottled")
+			return
+		}
+		w.WriteHeader(200)
+	})
+	c, sl := client(t, f)
+	if _, err := c.PutChunk(context.Background(), f.srv.URL+"/upload/1", []byte("ab"), 0, 2); err != nil {
+		t.Fatal(err)
+	}
+	if f.count() != 2 || len(sl.waits) != 1 || sl.waits[0] < 2*time.Second || sl.waits[0] > 3*time.Second {
+		t.Fatalf("%d requests, waits %v", f.count(), sl.waits)
+	}
+	_, err := c.PutChunk(context.Background(), f.srv.URL+"/upload/1", []byte("ab"), 0, 2)
+	if e, ok := err.(*Error); !ok || e.Kind != KindRateLimited || f.count() != 4 {
+		t.Fatalf("%v after %d requests", err, f.count())
+	}
+	// A wait longer than MaxWait is not taken.
+	c.MaxWait = time.Second
+	_, err = c.PutChunk(context.Background(), f.srv.URL+"/upload/1", []byte("ab"), 0, 2)
+	if e, ok := err.(*Error); !ok || e.Kind != KindRateLimited || f.count() != 5 {
+		t.Fatalf("%v after %d requests", err, f.count())
 	}
 }
