@@ -17,24 +17,29 @@ jobs:
     env:
       CGO_ENABLED: "0"
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go vet -tags proxyonly ./...
       - run: go test ./...
-      - run: go test -tags proxyonly ./internal/cli
+      - run: go test -tags proxyonly ./...
+      - name: race detector
+        if: runner.os == 'Linux'
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race ./...
 
   checks:
     runs-on: ubuntu-latest
     env:
       CGO_ENABLED: "0"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
       - name: staticcheck
@@ -45,10 +50,11 @@ jobs:
       - name: catalog drift
         run: go test ./internal/cli -run 'TestCatalogGolden|TestRegistryMatchesTree' -count=1
       - name: proxyonly has no sign-in code
-        run: |
-          if go list -deps -tags proxyonly ./cmd/m365 | grep -E 'microsoft-authentication-library|go-keyring|internal/(auth|store)$'; then
-            echo "proxyonly build links sign-in or token code"; exit 1
-          fi
+        run: make proxyonly-deps
+      # The same regexes as e2e/repo_test.go, over every patch and commit
+      # message in the history (author lines are not scanned).
+      - name: history scan
+        run: go run ./tools/scanhistory
       - name: cross-compile
         run: |
           GOOS=linux   GOARCH=arm64 go build -o /dev/null ./cmd/m365

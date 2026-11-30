@@ -1,4 +1,4 @@
-.PHONY: build build-proxyonly test check cross golden
+.PHONY: build build-proxyonly test race check cross golden proxyonly-deps history secrets
 
 MODULE   := github.com/wir-drei-digital/m365-cli
 VERSION  ?= dev
@@ -18,6 +18,10 @@ build-proxyonly:
 test:
 	go test ./...
 
+# The race detector needs cgo.
+race:
+	CGO_ENABLED=1 go test -race ./...
+
 # Regenerate the catalog golden file after reviewing the change.
 golden:
 	UPDATE_GOLDEN=1 go test ./internal/cli -run TestCatalogGolden
@@ -31,6 +35,19 @@ cross:
 	GOOS=linux   GOARCH=amd64 go build -tags proxyonly -o /dev/null ./cmd/m365
 	GOOS=linux   GOARCH=arm64 go build -tags proxyonly -o /dev/null ./cmd/m365
 
+# The proxyonly build must not link MSAL, the keychain or the token store.
+proxyonly-deps:
+	@if go list -deps -tags proxyonly ./cmd/m365 | grep -E 'microsoft-authentication-library|go-keyring|internal/(auth|store)$$'; then \
+		echo "proxyonly build links sign-in or token code"; exit 1; \
+	else echo "proxyonly-deps: ok"; fi
+
+history:
+	go run ./tools/scanhistory
+
+secrets:
+	@if command -v gitleaks >/dev/null 2>&1; then gitleaks detect --source . --no-banner --redact; \
+	else echo "secrets: gitleaks not installed, skipped (CI runs it)"; fi
+
 # What CI runs.
 check:
 	go vet ./...
@@ -38,5 +55,9 @@ check:
 	go run honnef.co/go/tools/cmd/staticcheck@latest ./...
 	go run honnef.co/go/tools/cmd/staticcheck@latest -tags proxyonly ./...
 	go test ./...
-	go test -tags proxyonly ./internal/cli
+	go test -tags proxyonly ./...
+	$(MAKE) race
+	$(MAKE) proxyonly-deps
+	$(MAKE) history
+	$(MAKE) secrets
 	$(MAKE) cross
