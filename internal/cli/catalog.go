@@ -46,12 +46,19 @@ func (a *app) commandsCommand() *cobra.Command {
 					Commands []Spec `json:"commands"`
 				}{registry})
 			}
+			width := 0
+			for _, s := range registry {
+				if s.Method != "" {
+					width = max(width, len(s.Method)+1+len(s.Path))
+				}
+			}
 			for _, s := range registry {
 				graph := ""
 				if s.Method != "" {
 					graph = s.Method + " " + s.Path
 				}
-				fmt.Fprintf(a.stdout, "%-18s %-8s %-10s %s\n", s.Command, s.Class, graph, strings.Join(s.Scopes, " "))
+				line := fmt.Sprintf("%-18s %-8s %-*s %s", s.Command, s.Class, width, graph, strings.Join(s.Scopes, " "))
+				fmt.Fprintln(a.stdout, strings.TrimRight(line, " "))
 			}
 			return nil
 		},

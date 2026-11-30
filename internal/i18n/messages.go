@@ -413,4 +413,198 @@ var catalog = map[string]map[string]string{
 		EN: "The OS keychain does not accept writes here; the sign-in is stored in a 0600 file instead: %s",
 		DE: "Der Schlüsselbund des Systems nimmt hier nichts auf; die Anmeldung liegt stattdessen in einer 0600-Datei: %s",
 	},
+
+	// api: upload sessions
+	"api.upload_throttled": {
+		EN: "PUT %s: the upload was throttled by Microsoft 365; try again later",
+		DE: "PUT %s: der Upload wurde von Microsoft 365 gebremst; versuche es später nochmals",
+	},
+	"api.upload_url_refused": {
+		EN: "the upload URL from Graph points to %s, which is not a Microsoft mail host over HTTPS; nothing was uploaded",
+		DE: "die Upload-URL von Graph zeigt auf %s, das ist kein Microsoft-Mailhost mit HTTPS; nichts wurde hochgeladen",
+	},
+
+	// mail
+	"mail.ambiguous_folder": {
+		EN: "folder %q matches %d folders; use a well-known name (inbox, sent, drafts, archive, deleted, junk) or rename one",
+		DE: "Ordner %q passt auf %d Ordner; nimm einen Standardnamen (inbox, sent, drafts, archive, deleted, junk) oder benenne einen um",
+	},
+	"mail.attach_failed": {
+		EN: "draft %s was saved, but attaching %s failed: %s",
+		DE: "Entwurf %s ist gespeichert, aber das Anhängen von %s ist fehlgeschlagen: %s",
+	},
+	"mail.attach_too_big": {
+		EN: "the attachments add up to %d MB, more than the limit of %d MB; nothing was sent",
+		DE: "die Anhänge ergeben zusammen %d MB, mehr als die Grenze von %d MB; nichts wurde gesendet",
+	},
+	"mail.attach_unreadable": {
+		EN: "cannot read the file to attach: %s",
+		DE: "die anzuhängende Datei kann nicht gelesen werden: %s",
+	},
+	"mail.attachment_too_big": {
+		EN: "the attachment has %d bytes, more than the limit of %d MB; nothing was written",
+		DE: "der Anhang hat %d Bytes, mehr als die Grenze von %d MB; nichts wurde geschrieben",
+	},
+	"mail.bad_attachment_number": {
+		EN: "the attachment number must be 1 or more, got %q; `m365 mail attachment <ref>` lists them",
+		DE: "die Nummer des Anhangs muss 1 oder grösser sein, erhalten: %q; `m365 mail attachment <ref>` listet sie auf",
+	},
+	"mail.bad_date": {
+		EN: "cannot read the date %q (e.g. today, monday, -7, 2026-11-01, 1.11.)",
+		DE: "das Datum %q ist unverständlich (z. B. heute, montag, -7, 2026-11-01, 1.11.)",
+	},
+	"mail.bad_id": {
+		EN: "this is not a valid message id",
+		DE: "das ist keine gültige Nachrichten-ID",
+	},
+	"mail.bad_max_chars": {
+		EN: "--max-chars must be between 1 and %[2]d, got %[1]d",
+		DE: "--max-chars muss zwischen 1 und %[2]d liegen, erhalten: %[1]d",
+	},
+	"mail.bad_output": {
+		EN: "--output %q: the directory does not exist",
+		DE: "--output %q: das Verzeichnis existiert nicht",
+	},
+	"mail.bad_recipient": {
+		EN: "%s needs addresses such as someone@example.com or \"Name <someone@example.com>\"",
+		DE: "%s braucht Adressen wie someone@example.com oder \"Name <someone@example.com>\"",
+	},
+	"mail.bad_top": {
+		EN: "--top must be between 1 and %[2]d, got %[1]d",
+		DE: "--top muss zwischen 1 und %[2]d liegen, erhalten: %[1]d",
+	},
+	"mail.body_not_utf8": {
+		EN: "the body from %s is not UTF-8 text",
+		DE: "der Text aus %s ist kein UTF-8-Text",
+	},
+	"mail.body_twice": {
+		EN: "give the text either with --body or with --body-file, not both",
+		DE: "gib den Text entweder mit --body oder mit --body-file an, nicht beides",
+	},
+	"mail.body_unreadable": {
+		EN: "cannot read the body from %s",
+		DE: "der Text kann nicht aus %s gelesen werden",
+	},
+	"mail.draft_saved": {
+		EN: "Draft saved: %s · to %s · %s",
+		DE: "Entwurf gespeichert: %s · an %s · %s",
+	},
+	"mail.file_exists": {
+		EN: "%s already exists; add --overwrite to replace it, or choose another --output",
+		DE: "%s existiert schon; ergänze --overwrite, um die Datei zu ersetzen, oder wähle ein anderes --output",
+	},
+	"mail.flagged":         {EN: "flagged", DE: "markiert"},
+	"mail.has_attachments": {EN: "attachments", DE: "Anhänge"},
+	"mail.hint_reply": {
+		EN: "Reply as a draft: m365 mail reply %s --body \"…\"",
+		DE: "Antworten als Entwurf: m365 mail reply %s --body \"…\"",
+	},
+	"mail.hint_send": {
+		EN: "Send once approved: m365 mail send %s --force",
+		DE: "Abschicken, wenn freigegeben: m365 mail send %s --force",
+	},
+	"mail.inline":            {EN: "inline", DE: "eingebettet"},
+	"mail.kind_item":         {EN: "attached message, saved as .eml", DE: "angehängte Nachricht, gespeichert als .eml"},
+	"mail.kind_reference":    {EN: "link", DE: "Link"},
+	"mail.label_attachments": {EN: "Attachments", DE: "Anhänge"},
+	"mail.label_cc":          {EN: "Cc", DE: "Cc"},
+	"mail.label_date":        {EN: "Date", DE: "Datum"},
+	"mail.label_from":        {EN: "From", DE: "Von"},
+	"mail.label_subject":     {EN: "Subject", DE: "Betreff"},
+	"mail.label_to":          {EN: "To", DE: "An"},
+	"mail.list_hint": {
+		EN: "Read: m365 mail read <ref>. Reply as a draft: m365 mail reply <ref> --body \"…\"",
+		DE: "Lesen: m365 mail read <ref>. Antworten als Entwurf: m365 mail reply <ref> --body \"…\"",
+	},
+	"mail.mark_one": {
+		EN: "give exactly one of --read, --unread, --flag, --unflag",
+		DE: "gib genau eines von --read, --unread, --flag, --unflag an",
+	},
+	"mail.marked_flag":   {EN: "%s flagged", DE: "%s markiert"},
+	"mail.marked_read":   {EN: "%s marked as read", DE: "%s als gelesen markiert"},
+	"mail.marked_unflag": {EN: "%s unflagged", DE: "%s nicht mehr markiert"},
+	"mail.marked_unread": {EN: "%s marked as unread", DE: "%s als ungelesen markiert"},
+	"mail.more": {
+		EN: "… only the newest %d; more with --top (at most 50)",
+		DE: "… nur die neusten %d; mehr mit --top (höchstens 50)",
+	},
+	"mail.moved": {EN: "%s moved to %s", DE: "%s verschoben nach %s"},
+	"mail.need_body": {
+		EN: "the text is missing: give --body or --body-file",
+		DE: "der Text fehlt: gib --body oder --body-file an",
+	},
+	"mail.need_folder": {
+		EN: "--folder is missing (inbox, archive, deleted, junk, or a folder name)",
+		DE: "--folder fehlt (inbox, archive, deleted, junk oder ein Ordnername)",
+	},
+	"mail.need_recipient": {
+		EN: "at least one recipient is needed: --to",
+		DE: "es braucht mindestens einen Empfänger: --to",
+	},
+	"mail.need_subject": {
+		EN: "the subject is missing: give --subject",
+		DE: "der Betreff fehlt: gib --subject an",
+	},
+	"mail.no_attachments": {EN: "no attachments", DE: "keine Anhänge"},
+	"mail.no_folder": {
+		EN: "there is no folder %q; available: %s",
+		DE: "es gibt keinen Ordner %q; vorhanden: %s",
+	},
+	"mail.no_subject": {EN: "(no subject)", DE: "(ohne Betreff)"},
+	"mail.no_such_attachment": {
+		EN: "there is no attachment %d; the message has %d",
+		DE: "es gibt keinen Anhang %d; die Nachricht hat %d",
+	},
+	"mail.no_text": {EN: "(no text)", DE: "(kein Text)"},
+	"mail.none":    {EN: "no messages", DE: "keine Nachrichten"},
+	"mail.ref_other_mailbox": {
+		EN: "%s belongs to another mailbox than --mailbox %s; leave out --mailbox",
+		DE: "%s gehört zu einem anderen Postfach als --mailbox %s; lass --mailbox weg",
+	},
+	"mail.reference_no_link": {
+		EN: "this attachment is a link, but Microsoft did not return its address; open the message in Outlook",
+		DE: "dieser Anhang ist ein Link, aber Microsoft hat seine Adresse nicht geliefert; öffne die Nachricht in Outlook",
+	},
+	"mail.refs_unreadable": {
+		EN: "the ref index cannot be used: %s",
+		DE: "der Ref-Index ist nicht verwendbar: %s",
+	},
+	"mail.saved": {EN: "Saved %s (%d bytes)", DE: "Gespeichert: %s (%d Bytes)"},
+	"mail.search_empty": {
+		EN: "give at least one search word",
+		DE: "gib mindestens ein Suchwort an",
+	},
+	"mail.send_outcome_unknown": {
+		EN: "sending may or may not have happened (the connection broke after the request left); look in Sent Items before sending again",
+		DE: "unklar, ob die Mail verschickt wurde (die Verbindung brach ab, nachdem die Anfrage weg war); schau in den gesendeten Elementen nach, bevor du nochmals sendest",
+	},
+	"mail.send_ref_no_compose": {
+		EN: "mail send <ref> sends the draft as it is; %s does not apply (edit the draft, or send a new message without <ref>)",
+		DE: "mail send <ref> schickt den Entwurf unverändert; %s passt hier nicht (bearbeite den Entwurf oder sende eine neue Nachricht ohne <ref>)",
+	},
+	"mail.sent":      {EN: "Sent to %s · %s", DE: "Gesendet an %s · %s"},
+	"mail.sent_ref":  {EN: "Sent %s", DE: "%s gesendet"},
+	"mail.to_prefix": {EN: "to %s", DE: "an %s"},
+	"mail.too_long": {
+		EN: "the text has %d characters, over the limit of %d; raise it with --max-chars (up to %d); nothing was printed",
+		DE: "der Text hat %d Zeichen, mehr als die Grenze von %d; erhöhe sie mit --max-chars (bis %d); nichts wurde ausgegeben",
+	},
+	"mail.too_long_max": {
+		EN: "the text has %d characters, more than the maximum of %d; nothing was printed",
+		DE: "der Text hat %d Zeichen, mehr als das Maximum von %d; nichts wurde ausgegeben",
+	},
+	"mail.unknown_mailbox": {
+		EN: "unknown mailbox %q; add it with `m365 config set account.%s.mailboxes.<alias> <address>`",
+		DE: "unbekanntes Postfach %q; ergänze es mit `m365 config set account.%s.mailboxes.<alias> <address>`",
+	},
+	"mail.unknown_ref": {
+		EN: "unknown ref %s; list the messages again (`m365 mail list`) or use the full id",
+		DE: "unbekannter Ref %s; liste die Nachrichten neu auf (`m365 mail list`) oder nimm die volle ID",
+	},
+	"mail.unnamed": {EN: "(no name)", DE: "(ohne Namen)"},
+	"mail.unread":  {EN: "unread", DE: "ungelesen"},
+	"mail.write_failed": {
+		EN: "cannot write %s: %s",
+		DE: "%s kann nicht geschrieben werden: %s",
+	},
 }
