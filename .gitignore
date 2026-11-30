@@ -1,0 +1,8 @@
+bin/
+dist/
+*.test
+coverage.out
+
+# `go build ./cmd/m365` drops the binary here; never commit it.
+/m365
+/m365.exe
