@@ -298,6 +298,29 @@ func nextQueryErr(a *app, link string) (url.Values, error) {
 	return q, nil
 }
 
+// searchHits keeps the events that match words, at most top of them.
+// read says whether the whole range was read; reason is the message key
+// when the result is partial: the search cap was reached, or there are more
+// hits than top.
+func searchHits(evs []graphEvent, words []string, top int, read bool) (hits []graphEvent, complete bool, reason string) {
+	for _, e := range evs {
+		if matchesWords(words, e.Subject, e.Location.DisplayName) {
+			hits = append(hits, e)
+		}
+	}
+	complete = read
+	if !read {
+		reason = "event.incomplete_search"
+	}
+	if len(hits) > top {
+		hits, complete = hits[:top], false
+		if reason == "" {
+			reason = "event.incomplete_hits"
+		}
+	}
+	return hits, complete, reason
+}
+
 // listEvents is today, week and events.
 func (a *app) listEvents(cmd *cobra.Command, name string, rng dayRange, words []string, showEmpty bool) error {
 	spec := lookupSpec(name)
@@ -336,19 +359,13 @@ func (a *app) listEvents(cmd *cobra.Command, name string, rng dayRange, words []
 		incomplete = a.t("event.incomplete", top)
 	}
 	if len(words) > 0 {
-		var hits []graphEvent
-		for _, e := range evs {
-			if matchesWords(words, e.Subject, e.Location.DisplayName) {
-				hits = append(hits, e)
-			}
-		}
-		evs = hits
-		switch {
-		case !complete:
-			incomplete = a.t("event.incomplete_search", maxSearchEvents)
-		case len(evs) > top:
-			evs, complete = evs[:top], false
-			incomplete = a.t("event.incomplete_hits", top)
+		var reason string
+		evs, complete, reason = searchHits(evs, words, top, complete)
+		switch reason {
+		case "event.incomplete_search":
+			incomplete = a.t(reason, maxSearchEvents)
+		case "event.incomplete_hits":
+			incomplete = a.t(reason, top)
 		}
 	}
 	ids := make([]string, len(evs))

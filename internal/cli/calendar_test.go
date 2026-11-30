@@ -513,3 +513,28 @@ func TestCatalogEscalatesTo(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+// Hits are always cut to --top; when the search cap was reached the message
+// says so, whether or not there are more hits than --top.
+func TestSearchHits(t *testing.T) {
+	evs := []graphEvent{{Subject: "Needle 1"}, {Subject: "Hay"}, {Subject: "Needle 2"}, {Subject: "Needle 3"}}
+	cases := []struct {
+		name       string
+		complete   bool
+		top        int
+		wantHits   int
+		wantDone   bool
+		wantReason string
+	}{
+		{"all read, few hits", true, 5, 3, true, ""},
+		{"all read, more hits than --top", true, 2, 2, false, "event.incomplete_hits"},
+		{"cap reached, few hits", false, 5, 3, false, "event.incomplete_search"},
+		{"cap reached, more hits than --top", false, 2, 2, false, "event.incomplete_search"},
+	}
+	for _, c := range cases {
+		hits, done, reason := searchHits(evs, []string{"needle"}, c.top, c.complete)
+		if len(hits) != c.wantHits || done != c.wantDone || reason != c.wantReason {
+			t.Errorf("%s: %d %v %q", c.name, len(hits), done, reason)
+		}
+	}
+}
