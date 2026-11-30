@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // Text returns s cleaned for reading.
@@ -44,12 +45,65 @@ func Text(s string) string {
 }
 
 // invisible removes fill characters that render as nothing and turns
-// non-breaking and figure spaces into plain spaces.
-var invisible = strings.NewReplacer(
-	"\u200b", "", "\u200c", "", "\u200d", "", "\u2060", "", "\ufeff", "",
+// non-breaking and figure spaces into plain spaces. The two joiners carry
+// meaning in some places and stay there: U+200D between emoji (family and
+// profession sequences), U+200C inside words (Persian, Indic scripts).
+var invisible = joinerAware{strings.NewReplacer(
+	"\u200b", "", "\u2060", "", "\ufeff", "",
 	"\u034f", "", "\u00ad", "",
 	"\u00a0", " ", "\u2007", " ",
+)}
+
+type joinerAware struct{ r *strings.Replacer }
+
+const (
+	zwnj = '\u200c'
+	zwj  = '\u200d'
 )
+
+func (j joinerAware) Replace(s string) string {
+	s = j.r.Replace(s)
+	if !strings.ContainsAny(s, string([]rune{zwnj, zwj})) {
+		return s
+	}
+	// Joiners first, so a non-joiner is judged by what stays next to it.
+	rs := keepIf([]rune(s), zwj, func(rs []rune, i int) bool { return emojiBefore(rs, i) && emojiAt(rs, i+1) })
+	rs = keepIf(rs, zwnj, func(rs []rune, i int) bool {
+		return i > 0 && i+1 < len(rs) && !unicode.IsSpace(rs[i-1]) && !unicode.IsSpace(rs[i+1])
+	})
+	return string(rs)
+}
+
+// keepIf drops every c in rs for which keep is false.
+func keepIf(rs []rune, c rune, keep func(rs []rune, i int) bool) []rune {
+	out := make([]rune, 0, len(rs))
+	for i, r := range rs {
+		if r != c || keep(rs, i) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// emojiModifier reports variation selectors and skin tones, which sit
+// between an emoji and a following joiner.
+func emojiModifier(r rune) bool {
+	return r == '\ufe0f' || r == '\ufe0e' || (r >= 0x1f3fb && r <= 0x1f3ff)
+}
+
+func emoji(r rune) bool {
+	return unicode.Is(unicode.So, r) || (r >= 0x1f000 && r <= 0x1faff)
+}
+
+func emojiBefore(rs []rune, i int) bool {
+	k := i - 1
+	for k >= 0 && emojiModifier(rs[k]) {
+		k--
+	}
+	return k >= 0 && emoji(rs[k])
+}
+
+func emojiAt(rs []rune, i int) bool { return i < len(rs) && emoji(rs[i]) }
 
 // placeholderRe matches what mail clients leave where an inline image was.
 var placeholderRe = regexp.MustCompile(`(?i)\[(?:cid:[^\]\n]*|image:[^\]\n]*|bild(?::[^\]\n]*)?)\]`)
