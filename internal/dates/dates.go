@@ -172,3 +172,14 @@ func Parse(s string, now time.Time, loc *time.Location) (Result, error) {
 	t := time.Date(day.Year(), day.Month(), day.Day(), h, m, 0, 0, loc)
 	return Result{Time: t, HasTime: true}, nil
 }
+
+// TimeOnly reports whether s is a time without a day ("15:00", "15 uhr"),
+// and returns it. Callers use it where a bare time belongs to another day
+// than today, such as the end of an event that starts on Tuesday.
+func TimeOnly(s string) (h, m int, ok bool) {
+	toks := strings.Fields(strings.ToLower(strings.TrimSpace(s)))
+	if len(toks) == 0 {
+		return 0, 0, false
+	}
+	return parseTime(toks)
+}
