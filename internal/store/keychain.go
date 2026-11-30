@@ -34,11 +34,13 @@ func (OSKeychain) Delete(service, user string) error {
 }
 
 // MemKeychain is an in-memory keychain for tests. Broken makes every call
-// fail as if no keychain were reachable.
+// fail as if no keychain were reachable; ReadOnly lets reads succeed and
+// writes fail, like a locked keychain over SSH.
 type MemKeychain struct {
-	mu     sync.Mutex
-	items  map[string]string
-	Broken bool
+	mu       sync.Mutex
+	items    map[string]string
+	Broken   bool
+	ReadOnly bool
 }
 
 var errBroken = errors.New("keychain unavailable")
@@ -59,7 +61,7 @@ func (m *MemKeychain) Get(service, user string) (string, error) {
 func (m *MemKeychain) Set(service, user, secret string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.Broken {
+	if m.Broken || m.ReadOnly {
 		return errBroken
 	}
 	if m.items == nil {

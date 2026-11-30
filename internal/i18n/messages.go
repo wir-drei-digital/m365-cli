@@ -409,4 +409,8 @@ var catalog = map[string]map[string]string{
 		EN: "created account %s",
 		DE: "Konto %s angelegt",
 	},
+	"auth.keychain_fallback": {
+		EN: "The OS keychain does not accept writes here; the sign-in is stored in a 0600 file instead: %s",
+		DE: "Der Schlüsselbund des Systems nimmt hier nichts auf; die Anmeldung liegt stattdessen in einer 0600-Datei: %s",
+	},
 }

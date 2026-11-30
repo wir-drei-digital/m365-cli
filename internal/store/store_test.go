@@ -184,3 +184,31 @@ func TestDescribeNeverTouchesKeychain(t *testing.T) {
 		t.Fatal("encrypted cache found by its file")
 	}
 }
+
+// A keychain that answers reads but refuses writes (a locked keychain over
+// SSH): auto falls back to a file and says so.
+func TestAutoFallsBackWhenKeychainRefusesWrites(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "tokens")
+	kc := &MemKeychain{ReadOnly: true}
+	s, err := Open(config.StorageAuto, dir, "work", kc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fb, ok := s.(interface{ FellBack() bool })
+	if s.Kind() != config.StorageFile || !ok || !fb.FellBack() {
+		t.Fatalf("kind %s, fell back %v", s.Kind(), ok && fb.FellBack())
+	}
+	if err := s.Save(cache); err != nil {
+		t.Fatal(err)
+	}
+	if kc.Len() != 0 {
+		t.Fatal("the probe must leave nothing behind")
+	}
+	s2, _ := Open(config.StorageAuto, filepath.Join(t.TempDir(), "tokens"), "work", &MemKeychain{})
+	if s2.Kind() != config.StorageKeychain {
+		t.Fatal("a writable keychain is used")
+	}
+	if fb, ok := s2.(interface{ FellBack() bool }); ok && fb.FellBack() {
+		t.Fatal("no fallback")
+	}
+}

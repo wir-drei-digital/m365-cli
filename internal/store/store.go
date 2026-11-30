@@ -95,9 +95,24 @@ func Reachable(kc Keychain) bool {
 	return err == nil || errors.Is(err, ErrNotFound)
 }
 
+// Writable reports whether the keychain accepts a write: a locked keychain
+// (for example over SSH) can answer reads and still refuse to store. The
+// probe item is removed again.
+func Writable(kc Keychain) bool {
+	if !Reachable(kc) {
+		return false
+	}
+	if err := kc.Set(KeychainService, "probe", "1"); err != nil {
+		return false
+	}
+	_ = kc.Delete(KeychainService, "probe")
+	return true
+}
+
 // Open returns the store for an account. kind is auto, keychain or file. With
 // auto, an existing cache keeps its kind; otherwise the keychain is used when
-// reachable, else a plain file.
+// it accepts a write, else a plain file whose FellBack reports true so the
+// caller can say so.
 func Open(kind, dir, account string, kc Keychain) (Store, error) {
 	switch kind {
 	case config.StorageFile:
@@ -113,16 +128,23 @@ func Open(kind, dir, account string, kc Keychain) (Store, error) {
 			return newEncrypted(dir, account, kc), nil
 		case exists(plainPath(dir, account)):
 			return &fileStore{path: plainPath(dir, account)}, nil
-		case Reachable(kc):
+		case Writable(kc):
 			return newEncrypted(dir, account, kc), nil
 		default:
-			return &fileStore{path: plainPath(dir, account)}, nil
+			return &fileStore{path: plainPath(dir, account), fallback: true}, nil
 		}
 	}
 	return nil, ErrUnknownStorage
 }
 
-type fileStore struct{ path string }
+type fileStore struct {
+	path     string
+	fallback bool
+}
+
+// FellBack reports that auto storage chose this file because the keychain
+// was not usable.
+func (s *fileStore) FellBack() bool { return s.fallback }
 
 func (s *fileStore) Kind() string     { return config.StorageFile }
 func (s *fileStore) Location() string { return s.path }

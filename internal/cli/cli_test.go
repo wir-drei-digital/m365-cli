@@ -668,3 +668,20 @@ func TestConfigSetNotesNewAccount(t *testing.T) {
 		t.Fatalf("de: %q", o.stderr)
 	}
 }
+
+func TestLoginFallsBackToFileWhenKeychainLocked(t *testing.T) {
+	idp := testfake.NewIdP(3600)
+	defer idp.Close()
+	g := testfake.NewGraph()
+	defer g.Close()
+	ta, _ := localApp(t, idp, g)
+	kc := &store.MemKeychain{ReadOnly: true}
+	prep := ta.prep
+	ta.prep = func(a *app) { prep(a); a.local.(*local).keychain = kc }
+	o := ta.run("auth", "login", "--device-code", "--json")
+	m := o.json(t)
+	if m["storage"] != "file" || !strings.Contains(o.stderr, "0600 file") {
+		t.Fatalf("%v %q", m, o.stderr)
+	}
+	ta.run("me").ok(t)
+}

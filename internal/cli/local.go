@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"time"
 
@@ -79,6 +80,9 @@ func (l *local) saveCache(ctx context.Context, name string, acct *config.Account
 	}
 	if err := s.Save(cache); err != nil {
 		return l.storeErr(err)
+	}
+	if fb, ok := s.(interface{ FellBack() bool }); ok && fb.FellBack() {
+		fmt.Fprintln(l.a.stderr, l.a.t("auth.keychain_fallback", s.Location()))
 	}
 	return nil
 }
