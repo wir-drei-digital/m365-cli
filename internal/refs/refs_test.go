@@ -12,21 +12,25 @@ import (
 
 func TestParse(t *testing.T) {
 	cases := map[string]struct {
-		name string
-		n    int
-		ok   bool
+		name, kind string
+		n          int
+		ok         bool
 	}{
-		"work/12":  {"work", 12, true},
-		"office/3": {"office", 3, true},
-		"work/0":   {"", 0, false},
-		"work/x":   {"", 0, false},
-		"AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0AqJ4LcDj6VUe0dVoYHBhqPwAAAw7wkgAA": {"", 0, false},
-		"a/b/1": {"", 0, false},
+		"work/12":   {"work", "", 12, true},
+		"office/3":  {"office", "", 3, true},
+		"work/e3":   {"work", "e", 3, true},
+		"office/e1": {"office", "e", 1, true},
+		"work/0":    {"", "", 0, false},
+		"work/e0":   {"", "", 0, false},
+		"work/x":    {"", "", 0, false},
+		"work/x3":   {"", "", 0, false},
+		"AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0AqJ4LcDj6VUe0dVoYHBhqPwAAAw7wkgAA": {"", "", 0, false},
+		"a/b/1": {"", "", 0, false},
 	}
 	for in, want := range cases {
-		name, n, ok := Parse(in)
-		if name != want.name || n != want.n || ok != want.ok {
-			t.Errorf("Parse(%q) = %q %d %v", in, name, n, ok)
+		name, kind, n, ok := Parse(in)
+		if name != want.name || kind != want.kind || n != want.n || ok != want.ok {
+			t.Errorf("Parse(%q) = %q %q %d %v", in, name, kind, n, ok)
 		}
 	}
 }
@@ -136,6 +140,41 @@ func TestNamespacesSeparateFiles(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
 			t.Fatalf("%s: %v", f, err)
 		}
+	}
+}
+
+// Events are numbered apart from messages, in their own files, and their
+// refs carry the kind.
+func TestEventRefs(t *testing.T) {
+	dir := t.TempDir()
+	x := &Index{Dir: dir}
+	ctx := context.Background()
+	x.Assign(ctx, work, []string{"msg-a"})
+	got, err := x.Assign(ctx, Namespace{Account: "work", Kind: KindEvent}, []string{"ev-a", "ev-b"})
+	if err != nil || got[0] != "work/e1" || got[1] != "work/e2" {
+		t.Fatalf("%v %v", got, err)
+	}
+	got, _ = x.Assign(ctx, Namespace{Account: "work", Mailbox: "office", Kind: KindEvent}, []string{"ev-c"})
+	if got[0] != "office/e1" {
+		t.Fatalf("%v", got)
+	}
+	ns, id, err := x.Resolve("work/e2", "work")
+	if err != nil || id != "ev-b" || ns != (Namespace{Account: "work", Kind: KindEvent}) {
+		t.Fatalf("%v %q %v", ns, id, err)
+	}
+	if _, id, _ := x.Resolve("work/1", "work"); id != "msg-a" {
+		t.Fatalf("message ref %q", id)
+	}
+	if ns, id, _ := x.Resolve("office/e1", "work"); id != "ev-c" || ns.Mailbox != "office" || ns.Kind != KindEvent {
+		t.Fatalf("%v %q", ns, id)
+	}
+	for _, f := range []string{"work.json", "work+events.json", "work~office+events.json"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+	}
+	if _, err := x.Assign(ctx, Namespace{Account: "work", Kind: "x"}, []string{"id"}); err == nil {
+		t.Fatal("unknown kind")
 	}
 }
 
