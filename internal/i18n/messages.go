@@ -546,7 +546,7 @@ var catalog = map[string]map[string]string{
 	},
 	"event.incomplete_search": {
 		EN: "the range holds more than %d events, only those were searched and the list above may miss some; narrow the range (--from, --to, --days)",
-		DE: "der Zeitraum hat mehr als %d Termine, nur diese wurden durchsucht und der Liste oben können welche fehlen; grenze den Zeitraum ein (--from, --to, --days)",
+		DE: "der Zeitraum hat mehr als %d Termine, nur diese wurden durchsucht und in der Liste oben können welche fehlen; grenze den Zeitraum ein (--from, --to, --days)",
 	},
 	"event.is_series": {
 		EN: "this is a whole series; add --series to change or delete all of it, or use the ref of one occurrence from `m365 events`",
