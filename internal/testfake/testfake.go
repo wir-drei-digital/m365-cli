@@ -257,6 +257,12 @@ type Graph struct {
 	uploadBox   map[string]*mailbox
 	uploadBuf   map[string][]byte
 	seq         int
+
+	// Calendar, contacts and people state (calendar.go).
+	cal       map[string]*calStore
+	schedules map[string]Schedule
+	contacts  []Contact
+	people    []Person
 }
 
 // SetHandler installs (or with nil removes) the override handler.
@@ -303,7 +309,7 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g.mu.Lock()
-	handled := g.serveMail(w, r, body)
+	handled := g.serveMail(w, r, body) || g.serveCalendar(w, r, body)
 	g.mu.Unlock()
 	if handled {
 		return
