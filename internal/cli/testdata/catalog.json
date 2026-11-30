@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "commands": [
+    {
+      "command": "accounts",
+      "class": "none",
+      "scopes": [],
+      "summary": "List configured accounts"
+    },
+    {
+      "command": "api",
+      "class": "by_path",
+      "scopes": [],
+      "summary": "Raw Graph request; known paths inherit their class, unknown mutations count as send"
+    },
+    {
+      "command": "auth consent-url",
+      "class": "none",
+      "scopes": [],
+      "summary": "Print the admin consent link for the configured scopes"
+    },
+    {
+      "command": "auth login",
+      "class": "none",
+      "scopes": [],
+      "summary": "Sign in (browser, or device code); needs a human"
+    },
+    {
+      "command": "auth logout",
+      "class": "none",
+      "scopes": [],
+      "summary": "Remove the account's tokens"
+    },
+    {
+      "command": "auth status",
+      "class": "none",
+      "scopes": [],
+      "summary": "Show mode, account, storage, scopes and what is missing (no network)"
+    },
+    {
+      "command": "commands",
+      "class": "none",
+      "scopes": [],
+      "summary": "List every command (--json for the catalog)"
+    },
+    {
+      "command": "config path",
+      "class": "none",
+      "scopes": [],
+      "summary": "Print the config file path"
+    },
+    {
+      "command": "config set",
+      "class": "none",
+      "scopes": [],
+      "summary": "Set a config value"
+    },
+    {
+      "command": "config unset",
+      "class": "none",
+      "scopes": [],
+      "summary": "Remove a config value"
+    },
+    {
+      "command": "init",
+      "class": "none",
+      "scopes": [],
+      "summary": "Interactive setup; needs a terminal"
+    },
+    {
+      "command": "me",
+      "class": "read",
+      "method": "GET",
+      "path": "/me",
+      "scopes": [
+        "User.Read"
+      ],
+      "summary": "Show the signed-in user"
+    },
+    {
+      "command": "version",
+      "class": "none",
+      "scopes": [],
+      "summary": "Print the version"
+    }
+  ]
+}
