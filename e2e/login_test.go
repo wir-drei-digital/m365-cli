@@ -126,7 +126,10 @@ func TestLoginCreatesAccount(t *testing.T) {
 		"M365_ALLOW_CUSTOM_BASE=1", "M365_AUTHORITY_HOST="+idp.URL(),
 		"M365_GRAPH_BASE_URL="+g.URL(), "M365_CLIENT_ID="+testfake.ClientID,
 	)
-	// Pin file storage through the account the login will create.
+	// Pin file storage through the account the login will create, so the
+	// binary never reaches the real OS keychain. Creating the account from a
+	// truly empty config (storage auto) is covered in-process with
+	// store.MemKeychain: internal/cli TestLoginBrowserAndKeychainStorage.
 	expectOK(t, e.run("config", "set", "account.someone.storage", "file"))
 	expectOK(t, e.run("config", "unset", "default_account"))
 	// One account and no default: it is still chosen.

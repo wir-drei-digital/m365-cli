@@ -20,6 +20,9 @@ func (a *app) newRoot() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
+	// Every command is in the catalog; cobra's generated completion command
+	// is not, so it is switched off.
+	root.CompletionOptions.DisableDefaultCmd = true
 	pf := root.PersistentFlags()
 	pf.String("account", "", "account to use (default: M365_ACCOUNT, then default_account)")
 	pf.Bool("json", false, "machine-readable output (schema_version 1)")

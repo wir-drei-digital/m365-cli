@@ -41,6 +41,9 @@ type app struct {
 func Execute(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// The first Ctrl-C cancels gracefully; restoring the default handling
+	// right away lets a second one kill the process.
+	go func() { <-ctx.Done(); stop() }()
 	a := &app{getenv: os.Getenv, stdout: os.Stdout, stderr: os.Stderr, stdin: os.Stdin}
 	a.sleep = contextSleeper(ctx)
 	return a.runContext(ctx, args)

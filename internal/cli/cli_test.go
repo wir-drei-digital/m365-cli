@@ -106,6 +106,7 @@ func TestVersionAndUnknown(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 	ta.run("nope").wantErr(t, 2, "usage")
+	ta.run("completion", "bash").wantErr(t, 2, "usage")
 	ta.run().wantErr(t, 2, "usage")
 	ta.run("auth").wantErr(t, 2, "usage")
 	ta.run("me", "--bogus").wantErr(t, 2, "usage")
