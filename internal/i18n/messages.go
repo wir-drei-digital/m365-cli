@@ -257,6 +257,10 @@ var catalog = map[string]map[string]string{
 		EN: "storage must be auto, keychain or file, got %q",
 		DE: "storage muss auto, keychain oder file sein, erhalten: %q",
 	},
+	"config.bad_test_now": {
+		EN: "M365_TEST_NOW must be an RFC 3339 time such as 2026-11-30T08:00:00+01:00, got %q",
+		DE: "M365_TEST_NOW muss eine RFC-3339-Zeit wie 2026-11-30T08:00:00+01:00 sein, erhalten: %q",
+	},
 	"config.bad_timezone": {
 		EN: "unknown timezone %q (use an IANA name such as Europe/Zurich)",
 		DE: "unbekannte Zeitzone %q (verwende einen IANA-Namen wie Europe/Zurich)",

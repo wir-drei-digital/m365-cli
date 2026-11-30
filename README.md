@@ -142,6 +142,7 @@ Environment variables win over the file:
 | `M365_GRAPH_BASE_URL`     | other Graph root, only with `M365_ALLOW_CUSTOM_BASE=1`         |
 | `M365_AUTHORITY_HOST`     | sign-in host for tests: loopback addresses only, and only with `M365_ALLOW_CUSTOM_BASE=1` |
 | `M365_LIVE=1`             | enables the live end-to-end test                               |
+| `M365_TEST_NOW`           | test only: the date and time (RFC 3339) the calendar commands count from; honoured only with `M365_ALLOW_CUSTOM_BASE=1` |
 
 ## Access modes
 

@@ -343,7 +343,11 @@ func (s *mailSession) view(ref string, m graphMessage) messageView {
 
 // Time display.
 
+// clock is the time the date expressions count from.
 func (a *app) clock() time.Time {
+	if !a.testNow.IsZero() {
+		return a.testNow
+	}
 	if a.now != nil {
 		return a.now()
 	}

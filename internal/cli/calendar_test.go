@@ -421,3 +421,20 @@ func TestBadTimezoneInFile(t *testing.T) {
 	ta.env["M365_MODE"] = "proxy"
 	ta.run("me").ok(t)
 }
+
+// M365_TEST_NOW fixes the calendar clock, but only with the test opt-in
+// M365_ALLOW_CUSTOM_BASE=1.
+func TestTestNow(t *testing.T) {
+	ta, _ := calendarApp(t)
+	ta.now = time.Time{}
+	ta.env["M365_TEST_NOW"] = "2031-03-03T08:00:00+01:00"
+	if o := ta.run("week").ok(t); strings.HasPrefix(o.stdout, "me · Mon 03.03.2031") {
+		t.Fatal("honoured without the opt-in")
+	}
+	ta.env["M365_ALLOW_CUSTOM_BASE"] = "1"
+	if o := ta.run("week").ok(t); !strings.HasPrefix(o.stdout, "me · Mon 03.03.2031 to Sun 09.03.2031") {
+		t.Fatalf("%q", o.stdout)
+	}
+	ta.env["M365_TEST_NOW"] = "monday"
+	ta.run("week").wantErr(t, 2, "usage")
+}

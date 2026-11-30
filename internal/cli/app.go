@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -34,6 +35,8 @@ type app struct {
 	sleep      func(time.Duration)
 	isTerminal func() bool
 	now        func() time.Time
+	// testNow is M365_TEST_NOW: the calendar clock, for tests only.
+	testNow time.Time
 }
 
 // Execute is the process entry point. It returns the exit code: 0 success,
@@ -75,6 +78,15 @@ func (a *app) runContext(ctx context.Context, args []string) int {
 	}
 	a.res = res
 	a.lang = res.Lang
+	// M365_TEST_NOW fixes the date the calendar commands count from. It is
+	// a test seam, honoured only with the test opt-in M365_ALLOW_CUSTOM_BASE=1.
+	if v := strings.TrimSpace(a.getenv("M365_TEST_NOW")); v != "" && res.AllowCustomBase {
+		t, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			return a.renderError(api.New(api.KindUsage, a.t("config.bad_test_now", v)))
+		}
+		a.testNow = t
+	}
 	if a.local == nil {
 		a.local = newLocal(a)
 	}

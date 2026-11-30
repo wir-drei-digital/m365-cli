@@ -10,8 +10,12 @@ import (
 	"github.com/wir-drei-digital/m365-cli/internal/testfake"
 )
 
-// The binary runs on the real clock, so the sample calendar is laid out
-// relative to today in Europe/Zurich (the default timezone).
+// The binary's calendar clock is fixed with the test seam M365_TEST_NOW
+// (honoured with M365_ALLOW_CUSTOM_BASE=1): Monday, 7 December 2026, 08:00 in
+// Europe/Zurich, the default timezone. The sample calendar is laid out
+// relative to that day.
+
+const testNow = "2026-12-07T08:00:00+01:00"
 
 var zurich = func() *time.Location {
 	l, err := time.LoadLocation("Europe/Zurich")
@@ -22,7 +26,11 @@ var zurich = func() *time.Location {
 }()
 
 func today() time.Time {
-	y, m, d := time.Now().In(zurich).Date()
+	now, err := time.Parse(time.RFC3339, testNow)
+	if err != nil {
+		panic(err)
+	}
+	y, m, d := now.In(zurich).Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, zurich)
 }
 
@@ -83,7 +91,7 @@ func calEnv(t *testing.T, cfg ...string) (*env, *testfake.Graph) {
 	t.Helper()
 	e, g, _ := mailEnv(t, append([]string{"account.work.mailboxes.office", "office@example.com"}, cfg...)...)
 	seedCalendar(g)
-	return e, g
+	return e.set("M365_TEST_NOW=" + testNow), g
 }
 
 func countReq(g *testfake.Graph, from int, method, substr string) int {
@@ -580,7 +588,7 @@ func TestCalendarProxyMode(t *testing.T) {
 	g := testfake.NewGraph()
 	defer g.Close()
 	seedCalendar(g)
-	e := proxyEnv(t, g)
+	e := proxyEnv(t, g).set("M365_ALLOW_CUSTOM_BASE=1", "M365_TEST_NOW="+testNow)
 	r := e.run("week")
 	expectOK(t, r)
 	if !strings.Contains(r.stdout, "me/e1  Standup") {
