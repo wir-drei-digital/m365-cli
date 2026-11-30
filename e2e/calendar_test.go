@@ -681,8 +681,13 @@ func TestContactsAndPeople(t *testing.T) {
 	if cs := out["contacts"].([]any); len(cs) != 1 || cs[0].(map[string]any)["name"] != "Jeanne d'Arc" {
 		t.Fatalf("%v", out)
 	}
-	if f := query(t, lastReq(t, g)).Get("$filter"); f != "startswith(displayName,'d''Arc') or startswith(givenName,'d''Arc') or startswith(surname,'d''Arc')" {
+	q := query(t, lastReq(t, g))
+	if f := q.Get("$filter"); f != "startswith(displayName,'d''Arc') or startswith(givenName,'d''Arc') or startswith(surname,'d''Arc')" {
 		t.Fatal(f)
+	}
+	// Ordered by name on the server too, so --top keeps the first names.
+	if q.Get("$orderby") != "displayName" {
+		t.Fatal(q)
 	}
 	out = jsonOut(t, e.run("contacts", "example", "ben", "--json"))
 	if cs := out["contacts"].([]any); len(cs) != 1 || cs[0].(map[string]any)["emails"].([]any)[0] != "ben@example.com" {

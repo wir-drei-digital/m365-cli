@@ -107,11 +107,11 @@ func (a *app) contactsCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			q := url.Values{"$select": {contactSelect}, "$top": {strconv.Itoa(top)}}
+			// Measured: contacts take the startswith filter together with
+			// $orderby=displayName.
+			q := url.Values{"$select": {contactSelect}, "$top": {strconv.Itoa(top)}, "$orderby": {"displayName"}}
 			if len(words) > 0 {
 				q.Set("$filter", contactFilter(words[0]))
-			} else {
-				q.Set("$orderby", "displayName")
 			}
 			resp, err := s.do("GET", "/contacts", q, nil)
 			if err != nil {
