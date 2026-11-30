@@ -44,8 +44,19 @@ The token is only sent to `https://graph.microsoft.com`, and sign-in only talks 
 `https://login.microsoftonline.com`. Another Graph host needs `M365_ALLOW_CUSTOM_BASE=1`; another
 sign-in host is accepted only on loopback, for tests, so nobody can point the tool at their own
 login page. Plain `http` is refused except on loopback, and redirects are never followed, so a
-redirect cannot carry the token elsewhere. Removing an account (`config unset account.<name>`) or
+redirect cannot carry the token elsewhere. Attachments of 3 MB or more are uploaded to the pre-authenticated
+URL of an upload session that Graph returns; the CLI accepts that URL only over HTTPS on a
+Microsoft mail host (`*.office365.com`, `*.office.com`, `*.outlook.com`) and never sends the token
+there. Removing an account (`config unset account.<name>`) or
 changing its `login` also removes its tokens.
+
+## Mail content and attachments
+
+Mail content goes to stdout only, never into error messages or the `--verbose` log; search words
+are not logged either. Attachment names come from the sender and are treated as hostile: they are
+reduced to a plain file name (no directories, `..`, control or direction-override characters,
+reserved Windows names or leading dots), written only directly into the target directory, `0600`,
+and never over an existing file without `--overwrite`. Nothing is opened or executed.
 
 ## How to revoke
 

@@ -53,4 +53,31 @@ func TestLiveReadOnly(t *testing.T) {
 	if me["id"] == "" || me["user_principal_name"] == "" {
 		t.Fatal("me: empty fields")
 	}
+
+	// Mail: refs come back, and the newest message reads as text. Only
+	// counts and lengths are logged, never content.
+	list, code := run("mail", "list", "--top", "3", "--json")
+	if code != 0 {
+		t.Fatalf("mail list: exit %d, kind %v", code, list["kind"])
+	}
+	msgs, _ := list["messages"].([]any)
+	t.Logf("mail list: %d messages", len(msgs))
+	if len(msgs) == 0 {
+		return
+	}
+	first, _ := msgs[0].(map[string]any)
+	ref, _ := first["ref"].(string)
+	if ref == "" || first["id"] == "" {
+		t.Fatal("mail list: missing ref or id")
+	}
+	read, code := run("mail", "read", ref, "--json", "--max-chars", "30000")
+	if code != 0 && read["kind"] == "refused" {
+		t.Log("mail read: longer than 30,000 characters, refused as designed")
+		return
+	}
+	if code != 0 {
+		t.Fatalf("mail read: exit %d, kind %v", code, read["kind"])
+	}
+	text, _ := read["text"].(string)
+	t.Logf("mail read: %d characters from %v", len([]rune(text)), read["text_source"])
 }
