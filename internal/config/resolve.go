@@ -74,7 +74,9 @@ func Resolve(getenv func(string) string, forceProxy bool) (*Resolved, error) {
 			if r.Mode != ModeProxy || errors.As(err, &ce) {
 				return nil, err // a corrupt file is reported in every mode
 			}
-			c = &Config{} // unreadable location: proxy mode does without
+			// Unreadable location: proxy mode does without, and with no path
+			// the state falls back to memory instead of an unusable directory.
+			path, c = "", &Config{}
 		}
 	}
 	r.Path, r.File = path, c

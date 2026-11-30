@@ -393,3 +393,17 @@ func TestSetLoginClearsSignIn(t *testing.T) {
 		t.Fatal("a different login clears the sign-in")
 	}
 }
+
+// An unreadable config location (here: a directory where the file should
+// be) in proxy mode drops the path, so state stays in memory.
+func TestResolveUnreadableLocationInProxyMode(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	os.Mkdir(p, 0o700)
+	r, err := Resolve(envMap(map[string]string{"M365_CONFIG": p}), true)
+	if err != nil || r.Path != "" || r.File == nil {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if _, err := Resolve(envMap(map[string]string{"M365_CONFIG": p}), false); err == nil {
+		t.Fatal("local mode reports it")
+	}
+}
