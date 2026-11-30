@@ -512,6 +512,7 @@ var catalog = map[string]map[string]string{
 		EN: "--comment goes to the organizer, and --no-notify sends nothing; drop one of them",
 		DE: "--comment geht an die organisierende Person, und --no-notify sendet nichts; lass eines davon weg",
 	},
+	"event.continues": {EN: "continues", DE: "Fortsetzung"},
 	"event.conflict": {
 		EN: "someone changed the event since it was read; nothing was changed. List it again (`m365 events`) and retry",
 		DE: "jemand hat den Termin seit dem Lesen geändert; nichts wurde geändert. Liste ihn neu auf (`m365 events`) und versuche es nochmals",

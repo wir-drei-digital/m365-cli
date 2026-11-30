@@ -505,29 +505,58 @@ func matchesWords(words []string, fields ...string) bool {
 
 // Grouping.
 
-// dayGroup is one day of a listing and the indexes of its events.
+// dayGroup is one day of a listing and its events.
 type dayGroup struct {
 	day   time.Time
-	items []int
+	items []dayItem
 }
 
-// groupByDay puts every event on the day it starts; one that started
-// before the range (still running) goes on the first day. Every day of the
-// range is returned, empty ones too.
-func groupByDay(starts []time.Time, r dayRange, loc *time.Location) []dayGroup {
+// dayItem is one event on a day; cont marks a day after the event's first.
+type dayItem struct {
+	idx  int
+	cont bool
+}
+
+// lastDay is the last local day an event covers: the day before the
+// exclusive end of an all-day event, the day of the last moment of a timed
+// one (an event ending at midnight does not reach the next day).
+func lastDay(sp span, loc *time.Location) time.Time {
+	if sp.allDay {
+		return midnight(sp.end.In(loc)).AddDate(0, 0, -1)
+	}
+	end := sp.end.In(loc)
+	if sp.end.After(sp.start) {
+		end = sp.end.Add(-time.Nanosecond).In(loc)
+	}
+	return midnight(end)
+}
+
+// groupByDay puts every event on each day of the range it covers. On the
+// days after its first (and on the first day of the range, for one that
+// started before) it is a continuation, listed before the events starting
+// that day. Every day of the range is returned, empty ones too.
+func groupByDay(spans []span, r dayRange, loc *time.Location) []dayGroup {
 	groups := make([]dayGroup, r.days)
 	for i := range groups {
 		groups[i].day = r.from.AddDate(0, 0, i)
 	}
-	for i, s := range starts {
-		n := daysBetween(r.from, s.In(loc))
-		if n < 0 {
-			n = 0
+	starts := make([][]dayItem, r.days)
+	for i, sp := range spans {
+		first := daysBetween(r.from, sp.start.In(loc))
+		last := daysBetween(r.from, lastDay(sp, loc))
+		if last < first {
+			last = first
 		}
-		if n >= r.days {
-			continue
+		for n := max(first, 0); n <= last && n < r.days; n++ {
+			if n == first {
+				starts[n] = append(starts[n], dayItem{i, false})
+			} else {
+				groups[n].items = append(groups[n].items, dayItem{i, true})
+			}
 		}
-		groups[n].items = append(groups[n].items, i)
+	}
+	for n := range groups {
+		groups[n].items = append(groups[n].items, starts[n]...)
 	}
 	return groups
 }

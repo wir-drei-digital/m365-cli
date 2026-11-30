@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -263,16 +264,29 @@ func TestContactFilterEscaping(t *testing.T) {
 
 func TestGroupByDay(t *testing.T) {
 	loc := zurich(t)
-	r := newDayRange(time.Date(2026, 11, 30, 0, 0, 0, 0, loc), 3)
-	starts := []time.Time{
-		time.Date(2026, 11, 29, 22, 0, 0, 0, loc), // still running: first day
-		time.Date(2026, 11, 30, 9, 0, 0, 0, loc),
-		time.Date(2026, 12, 2, 23, 30, 0, 0, loc),
-		time.Date(2026, 12, 1, 22, 30, 0, 0, time.UTC), // 23:30 in Zurich, on 1.12.
+	r := newDayRange(time.Date(2026, 11, 30, 0, 0, 0, 0, loc), 3) // 30.11. to 2.12.
+	d := func(m time.Month, day, h, min int) time.Time { return time.Date(2026, m, day, h, min, 0, 0, loc) }
+	spans := []span{
+		{start: d(11, 29, 22, 0), end: d(11, 30, 2, 0)},                                // 0: started before: first day, continued
+		{start: d(11, 30, 9, 0), end: d(11, 30, 10, 0)},                                // 1: one day
+		{start: d(12, 1, 22, 0), end: d(12, 3, 9, 0)},                                  // 2: overnight, runs past the range
+		{start: time.Date(2026, 12, 1, 22, 30, 0, 0, time.UTC), end: d(12, 1, 23, 45)}, // 3: 23:30 in Zurich, on 1.12.
+		{start: d(11, 30, 0, 0), end: d(12, 2, 0, 0), allDay: true},                    // 4: all day 30.11. and 1.12.
+		{start: d(12, 1, 23, 0), end: d(12, 2, 0, 0)},                                  // 5: ends at midnight: one day
 	}
-	g := groupByDay(starts, r, loc)
-	if len(g) != 3 || len(g[0].items) != 2 || len(g[1].items) != 1 || g[1].items[0] != 3 || len(g[2].items) != 1 {
+	g := groupByDay(spans, r, loc)
+	want := [][]dayItem{
+		{{0, true}, {1, false}, {4, false}},
+		{{4, true}, {2, false}, {3, false}, {5, false}}, // continuing events first
+		{{2, true}},
+	}
+	if len(g) != 3 {
 		t.Fatalf("%+v", g)
+	}
+	for i, w := range want {
+		if fmt.Sprint(g[i].items) != fmt.Sprint(w) {
+			t.Errorf("day %d: %v, want %v", i, g[i].items, w)
+		}
 	}
 }
 
@@ -330,6 +344,9 @@ func TestWeekText(t *testing.T) {
 		"",
 		"Wed 02.12.2026",
 		"  all day until Thu 03.12.  me/e3  Offsite",
+		"",
+		"Thu 03.12.2026",
+		"  all day until Thu 03.12.  me/e3  Offsite · continues",
 	}
 	lines := strings.Split(o.stdout, "\n")
 	for i, w := range want {
@@ -372,7 +389,8 @@ func TestEventsPaging(t *testing.T) {
 		}
 	}
 	o := ta.run("events", "--days", "30", "--top", "3")
-	if o.code != 1 || o.err(t)["kind"] != "incomplete" || strings.Count(o.stdout, "me/e") != 3 {
+	// Three events; the two-day one shows on both days.
+	if o.code != 1 || o.err(t)["kind"] != "incomplete" || strings.Count(o.stdout, "me/e")-strings.Count(o.stdout, "continues") != 3 {
 		t.Fatalf("%d %q %q", o.code, o.stdout, o.stderr)
 	}
 }

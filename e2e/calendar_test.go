@@ -281,6 +281,41 @@ func TestEventsSearchBeyondFirstPage(t *testing.T) {
 	}
 }
 
+// An event that covers several days shows on each of them, marked as
+// continuing after its first; --json keeps one entry per event.
+func TestMultiDayEvents(t *testing.T) {
+	e, g := calEnv(t)
+	g.SeedCalendar("me", nil, []testfake.Event{
+		{ID: "ev-offsite", Subject: "Offsite", AllDay: true, Start: at(1, 0, 0), End: at(4, 0, 0), IsOrganizer: true},
+		{ID: "ev-night", Subject: "Night shift", Start: at(0, 22, 0), End: at(1, 6, 0), IsOrganizer: true},
+	})
+	r := e.run("week")
+	expectOK(t, r)
+	day := func(n int) string { return dayLabel(at(n, 0, 0)) }
+	short := func(n int) string { return weekdaysEN[at(n, 0, 0).Weekday()] + " " + at(n, 0, 0).Format("02.01.") }
+	for _, want := range []string{
+		"today, " + day(0) + "\n  22:00-" + short(1) + " 06:00  work/e1  Night shift\n",
+		"tomorrow, " + day(1) + "\n  " + short(0) + " 22:00-" + short(1) + " 06:00  work/e1  Night shift · continues\n  all day until " + short(3) + "  work/e2  Offsite\n",
+		day(2) + "\n  all day until " + short(3) + "  work/e2  Offsite · continues\n",
+		day(3) + "\n  all day until " + short(3) + "  work/e2  Offsite · continues\n",
+	} {
+		if !strings.Contains(r.stdout, want) {
+			t.Errorf("missing %q in\n%s", want, r.stdout)
+		}
+	}
+	if strings.Contains(r.stdout, day(4)) {
+		t.Fatalf("the offsite ends with %s\n%s", day(3), r.stdout)
+	}
+	if out := jsonOut(t, e.run("week", "--json")); len(out["events"].([]any)) != 2 {
+		t.Fatalf("%v", out)
+	}
+	de := *e
+	de.vars = append(append([]string(nil), e.vars...), "M365_LANG=de")
+	if r := de.run("week"); !strings.Contains(r.stdout, "Offsite · Fortsetzung") {
+		t.Fatalf("%q", r.stdout)
+	}
+}
+
 func TestFreeBusy(t *testing.T) {
 	e, g := calEnv(t)
 	r := e.run("freebusy", "--user", "anna@example.com", "--user", "Ben Example <ben@example.com>", "--user", "carla@example.com",

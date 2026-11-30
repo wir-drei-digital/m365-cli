@@ -260,8 +260,12 @@ Wed 02.12.2026
   all day until Thu 03.12.  work/e3  Offsite
 ```
 
-Events are grouped by day; a series shows as its single occurrences (`series`), and an invitation
-shows your answer (`accepted`, `tentative`, `declined`, `not answered`). Events have their own
+Events are grouped by day; an event that covers several days shows on each of them, marked
+`continues` after its first (in `--json` it stays one entry). A series shows as its single
+occurrences (`series`), and an invitation shows your answer (`accepted`, `tentative`, `declined`,
+`not answered`). Words are matched on subject and location; without `--from` a search covers 14
+days back and 100 days in total, and it reads up to 1,000 events of the range before keeping
+`--top` of the hits. Events have their own
 refs, `<account>/e<n>` (`work/e3`), apart from message refs; every command that takes an event
 ref also takes a full event id. `--json` carries `ref`, `id`, `subject`, `start` and `end` (RFC
 3339 in the configured timezone; all-day events run from midnight to the midnight after the last
@@ -313,7 +317,8 @@ anything that involves them is class `send` and needs `--force` and `policy.send
 meeting you organize with attendees (cancellations) or of an invitation (counts as a decline), and
 `event respond` (the answer goes to the organizer) unless `--no-notify`. `event update` and
 `event delete` read the event first and decide the class from it before changing anything; a
-refusal changes nothing.
+refusal changes nothing. Changing your own copy of someone else's invitation also counts as
+`send`: Exchange may not tell anyone, but the CLI cannot be sure, so it errs on the safe side.
 
 **Conflicts.** `event update` sends the event's etag (`If-Match`). If someone changed the event
 between the read and the write, the answer is kind `conflict` (HTTP 412) and nothing changed:

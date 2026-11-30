@@ -399,12 +399,12 @@ func (s *mailSession) printEvents(cmd *cobra.Command, rng dayRange, views []even
 		a.println("  %s", a.t("event.none"))
 	}
 	loc := a.location()
-	starts := make([]time.Time, len(views))
+	spans := make([]span, len(views))
 	for i, v := range views {
-		starts[i] = v.start
+		spans[i] = span{start: v.start, end: v.end, allDay: v.AllDay}
 	}
 	today := midnight(a.clock().In(loc))
-	for _, g := range groupByDay(starts, rng, loc) {
+	for _, g := range groupByDay(spans, rng, loc) {
 		if len(g.items) == 0 && (!showEmpty || len(views) == 0) {
 			continue
 		}
@@ -413,8 +413,8 @@ func (s *mailSession) printEvents(cmd *cobra.Command, rng dayRange, views []even
 		if len(g.items) == 0 {
 			a.println("  %s", a.t("event.none_day"))
 		}
-		for _, i := range g.items {
-			a.println("%s", a.eventLine(views[i], g.day))
+		for _, it := range g.items {
+			a.println("%s", a.eventLine(views[it.idx], g.day, it.cont))
 		}
 	}
 	if !complete {
@@ -486,7 +486,7 @@ var responseKeys = map[string]string{
 }
 
 // eventLine is one event in text output.
-func (a *app) eventLine(v eventView, day time.Time) string {
+func (a *app) eventLine(v eventView, day time.Time, cont bool) string {
 	subj := v.Subject
 	if subj == "" {
 		subj = a.t("mail.no_subject")
@@ -508,6 +508,9 @@ func (a *app) eventLine(v eventView, day time.Time) string {
 	}
 	if v.OnlineMeetingURL != "" {
 		parts = append(parts, a.t("event.online"))
+	}
+	if cont {
+		parts = append(parts, a.t("event.continues"))
 	}
 	return fmt.Sprintf("  %-11s  %s  %s", a.whenLabel(v, day), v.Ref, strings.Join(parts, " · "))
 }
