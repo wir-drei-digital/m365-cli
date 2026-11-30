@@ -13,6 +13,7 @@ import (
 	"github.com/wir-drei-digital/m365-cli/internal/api"
 	"github.com/wir-drei-digital/m365-cli/internal/dates"
 	"github.com/wir-drei-digital/m365-cli/internal/refs"
+	"github.com/wir-drei-digital/m365-cli/internal/tz"
 )
 
 // eventSelect is the narrow $select of calendar listings and of the reads
@@ -594,6 +595,9 @@ type scheduleView struct {
 	Error            string            `json:"error,omitempty"`
 
 	busy, free []busyBlock
+	// workZone is the working hours' zone when its offset differs from the
+	// configured zone's, for the text output.
+	workZone string
 }
 
 // schedule turns one getSchedule answer into busy blocks (scheduleItems,
@@ -622,16 +626,22 @@ func (a *app) schedule(g graphSchedule, from, to time.Time, interval time.Durati
 		st, ok1 := parseClock(wh.StartTime)
 		en, ok2 := parseClock(wh.EndTime)
 		if ok1 && ok2 && en > st && len(wh.DaysOfWeek) > 0 {
-			w := workingHours{days: map[time.Weekday]bool{}, start: st, end: en, loc: loc}
-			if l, err := time.LoadLocation(wh.TimeZone.Name); err == nil && wh.TimeZone.Name != "" {
-				w.loc = l
-			}
+			// Graph names the zone the Windows way ("W. Europe Standard
+			// Time", measured); a custom zone without a usable name falls
+			// back to the configured zone.
+			wloc, _ := tz.Location(wh.TimeZone.Name, loc)
+			w := workingHours{days: map[time.Weekday]bool{}, start: st, end: en, loc: wloc}
 			for _, d := range wh.DaysOfWeek {
 				if wd, ok := weekdayByName[strings.ToLower(d)]; ok {
 					w.days[wd] = true
 				}
 			}
 			v.free = freeGaps(v.busy, w, from, to)
+			_, off1 := from.In(wloc).Zone()
+			_, off2 := from.In(loc).Zone()
+			if off1 != off2 {
+				v.workZone = wloc.String()
+			}
 			v.WorkingHours = &workingHoursView{Days: wh.DaysOfWeek, Start: fmtClock(st), End: fmtClock(en), TimeZone: wh.TimeZone.Name}
 		}
 	}
@@ -739,6 +749,9 @@ func (a *app) freebusyCommand() *cobra.Command {
 						}
 					}
 					head += " · " + a.t("event.working_hours", strings.Join(days, ","), v.WorkingHours.Start, v.WorkingHours.End)
+					if v.workZone != "" {
+						head += " " + v.workZone
+					}
 				}
 				a.println("%s", head)
 				if v.Error != "" {

@@ -67,7 +67,9 @@ type Schedule struct {
 	NoItems            bool
 	WorkDays           []string
 	WorkStart, WorkEnd string // "08:00:00.0000000"
-	WorkZone           string
+	// WorkZone is a Windows zone name, as Graph sends it (measured);
+	// default "W. Europe Standard Time".
+	WorkZone string
 }
 
 // Contact is a fake Outlook contact.
@@ -389,7 +391,7 @@ func (g *Graph) serveCalendar(w http.ResponseWriter, r *http.Request, body []byt
 		return true
 	}
 	if r.Method == "POST" && len(segs) == 2 && segs[0] == "calendar" && segs[1] == "getSchedule" {
-		g.getSchedule(w, r, body)
+		g.getSchedule(w, body)
 		return true
 	}
 	cs := g.cal[key]
@@ -729,7 +731,7 @@ var availabilityDigit = map[string]int{"free": 0, "tentative": 1, "busy": 2, "oo
 // statusOrder ranks statuses for the availabilityView of one interval.
 var statusOrder = map[int]int{0: 0, 4: 1, 1: 2, 2: 3, 3: 4}
 
-func (g *Graph) getSchedule(w http.ResponseWriter, r *http.Request, body []byte) {
+func (g *Graph) getSchedule(w http.ResponseWriter, body []byte) {
 	type dt struct {
 		DateTime string `json:"dateTime"`
 		TimeZone string `json:"timeZone"`
@@ -751,7 +753,7 @@ func (g *Graph) getSchedule(w http.ResponseWriter, r *http.Request, body []byte)
 		graphError(w, 400, "ErrorInvalidParameter")
 		return
 	}
-	loc, zone := preferZone(r)
+	// Items come back in the zone the range was asked in, UTC (measured).
 	step := time.Duration(in.Interval) * time.Minute
 	vals := []map[string]any{}
 	for _, addr := range in.Schedules {
@@ -779,12 +781,15 @@ func (g *Graph) getSchedule(w http.ResponseWriter, r *http.Request, body []byte)
 			for _, it := range s.Items {
 				if it.Start.Before(to) && it.End.After(from) {
 					items = append(items, map[string]any{"status": it.Status, "isPrivate": false,
-						"start": dtJSON(it.Start, loc, zone), "end": dtJSON(it.End, loc, zone)})
+						"start": dtJSON(it.Start, time.UTC, "UTC"), "end": dtJSON(it.End, time.UTC, "UTC")})
 				}
 			}
 			v["scheduleItems"] = items
 		}
 		if len(s.WorkDays) > 0 {
+			if s.WorkZone == "" {
+				s.WorkZone = "W. Europe Standard Time"
+			}
 			v["workingHours"] = map[string]any{"daysOfWeek": s.WorkDays, "startTime": s.WorkStart, "endTime": s.WorkEnd,
 				"timeZone": map[string]string{"name": s.WorkZone}}
 		}

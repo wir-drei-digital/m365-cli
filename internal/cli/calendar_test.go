@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wir-drei-digital/m365-cli/internal/api"
+	"github.com/wir-drei-digital/m365-cli/internal/config"
 	"github.com/wir-drei-digital/m365-cli/internal/testfake"
 )
 
@@ -437,4 +439,43 @@ func TestTestNow(t *testing.T) {
 	}
 	ta.env["M365_TEST_NOW"] = "monday"
 	ta.run("week").wantErr(t, 2, "usage")
+}
+
+// Graph names working-hours zones the Windows way (measured); a colleague
+// in London working 08:00-17:00 is free 09:00-18:00 Zurich time.
+func TestScheduleWindowsZones(t *testing.T) {
+	loc := zurich(t)
+	a := &app{lang: "en", res: &config.Resolved{Timezone: "Europe/Zurich"}}
+	from := time.Date(2026, 12, 7, 0, 0, 0, 0, loc) // Monday
+	to := from.AddDate(0, 0, 1)
+	var g graphSchedule
+	raw := `{"scheduleId":"carla@example.com","availabilityView":"","scheduleItems":[],
+		"workingHours":{"daysOfWeek":["monday"],"startTime":"08:00:00.0000000","endTime":"17:00:00.0000000",
+		"timeZone":{"name":"GMT Standard Time"}}}`
+	if err := json.Unmarshal([]byte(raw), &g); err != nil {
+		t.Fatal(err)
+	}
+	v := a.schedule(g, from, to, 30*time.Minute)
+	if len(v.free) != 1 || v.free[0].start.In(loc).Format("15:04") != "09:00" || v.free[0].end.In(loc).Format("15:04") != "18:00" {
+		t.Fatalf("%+v", v.free)
+	}
+	// A custom zone without a usable name: the configured zone.
+	raw = strings.Replace(raw, `"name":"GMT Standard Time"`, `"@odata.type":"#microsoft.graph.customTimeZone","bias":0,"name":"Customized Time Zone"`, 1)
+	g = graphSchedule{}
+	json.Unmarshal([]byte(raw), &g)
+	v = a.schedule(g, from, to, 30*time.Minute)
+	if len(v.free) != 1 || v.free[0].start.In(loc).Format("15:04") != "08:00" {
+		t.Fatalf("%+v", v.free)
+	}
+	// Busy items in UTC (as requested) are shown in the configured zone.
+	raw = `{"scheduleId":"anna@example.com","availabilityView":"",
+		"scheduleItems":[{"status":"busy","start":{"dateTime":"2026-12-07T08:00:00.0000000","timeZone":"UTC"},"end":{"dateTime":"2026-12-07T09:00:00.0000000","timeZone":"UTC"}}],
+		"workingHours":{"daysOfWeek":["monday"],"startTime":"08:00:00.0000000","endTime":"17:00:00.0000000","timeZone":{"name":"W. Europe Standard Time"}}}`
+	g = graphSchedule{}
+	json.Unmarshal([]byte(raw), &g)
+	v = a.schedule(g, from, to, 30*time.Minute)
+	if len(v.busy) != 1 || v.busy[0].start.In(loc).Format("15:04") != "09:00" || len(v.free) != 2 ||
+		v.free[0].end.In(loc).Format("15:04") != "09:00" || v.free[1].start.In(loc).Format("15:04") != "10:00" {
+		t.Fatalf("%+v %+v", v.busy, v.free)
+	}
 }

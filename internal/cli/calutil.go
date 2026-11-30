@@ -9,6 +9,7 @@ import (
 
 	"github.com/wir-drei-digital/m365-cli/internal/api"
 	"github.com/wir-drei-digital/m365-cli/internal/dates"
+	"github.com/wir-drei-digital/m365-cli/internal/tz"
 )
 
 // This file holds the pure helpers of the calendar, contacts and people
@@ -112,18 +113,11 @@ type graphDateTime struct {
 }
 
 // parseGraphTime reads a dateTimeTimeZone. Graph answers in the zone of
-// the Prefer header (measured: YYYY-MM-DDThh:mm:ss.fffffff); a zone name
-// Go does not know (a Windows name) falls back to fallback.
+// the Prefer header (measured: YYYY-MM-DDThh:mm:ss.fffffff); a Windows zone
+// name is mapped through CLDR, and a name neither knows falls back to
+// fallback.
 func parseGraphTime(g graphDateTime, fallback *time.Location) (time.Time, bool) {
-	loc := fallback
-	switch tz := strings.TrimSpace(g.TimeZone); {
-	case tz == "" || strings.EqualFold(tz, "UTC") || strings.EqualFold(tz, "Etc/UTC"):
-		loc = time.UTC
-	default:
-		if l, err := time.LoadLocation(tz); err == nil {
-			loc = l
-		}
-	}
+	loc, _ := tz.Location(g.TimeZone, fallback)
 	s := strings.TrimSuffix(strings.TrimSpace(g.DateTime), "Z")
 	for _, layout := range []string{"2006-01-02T15:04:05.9999999", "2006-01-02T15:04:05", "2006-01-02T15:04"} {
 		if t, err := time.ParseInLocation(layout, s, loc); err == nil {

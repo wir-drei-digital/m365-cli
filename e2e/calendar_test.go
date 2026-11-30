@@ -71,7 +71,11 @@ func seedCalendar(g *testfake.Graph) {
 	g.SeedSchedule("anna@example.com", testfake.Schedule{
 		Items:     []testfake.ScheduleItem{{Status: "busy", Start: at(1, 9, 0), End: at(1, 10, 0)}, {Status: "tentative", Start: at(1, 9, 30), End: at(1, 11, 0)}},
 		WorkDays:  []string{"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"},
-		WorkStart: "08:00:00.0000000", WorkEnd: "17:00:00.0000000", WorkZone: "Europe/Zurich",
+		WorkStart: "08:00:00.0000000", WorkEnd: "17:00:00.0000000",
+	})
+	g.SeedSchedule("carla@example.com", testfake.Schedule{
+		WorkDays:  []string{"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"},
+		WorkStart: "08:00:00.0000000", WorkEnd: "17:00:00.0000000", WorkZone: "GMT Standard Time",
 	})
 	g.SeedSchedule("ben@example.com", testfake.Schedule{
 		Items: []testfake.ScheduleItem{{Status: "oof", Start: at(1, 13, 0), End: at(1, 14, 0)}}, NoItems: true,
@@ -235,13 +239,16 @@ func TestCalendarEvents(t *testing.T) {
 
 func TestFreeBusy(t *testing.T) {
 	e, g := calEnv(t)
-	r := e.run("freebusy", "--user", "anna@example.com", "--user", "Ben Example <ben@example.com>", "--from", "tomorrow", "--to", "tomorrow")
+	r := e.run("freebusy", "--user", "anna@example.com", "--user", "Ben Example <ben@example.com>", "--user", "carla@example.com",
+		"--from", "tomorrow", "--to", "tomorrow")
 	expectOK(t, r)
 	day := weekdaysEN[at(1, 0, 0).Weekday()] + " " + at(1, 0, 0).Format("02.01.")
 	for _, want := range []string{
 		"anna@example.com · working hours Mon,Tue,Wed,Thu,Fri,Sat,Sun 08:00-17:00",
 		"  " + day + " 08:00-09:00  free\n  " + day + " 09:00-11:00  busy\n  " + day + " 11:00-17:00  free",
 		"ben@example.com\n  " + day + " 13:00-14:00  out of office",
+		// Working hours in a Windows zone: London 08:00-17:00 is 09:00-18:00 in Zurich.
+		"carla@example.com · working hours Mon,Tue,Wed,Thu,Fri,Sat,Sun 08:00-17:00 Europe/London\n  " + day + " 09:00-18:00  free",
 	} {
 		if !strings.Contains(r.stdout, want) {
 			t.Errorf("missing %q in\n%s", want, r.stdout)
@@ -251,7 +258,7 @@ func TestFreeBusy(t *testing.T) {
 	var body map[string]any
 	json.Unmarshal([]byte(req.Body), &body)
 	if req.Method != "POST" || req.Path != "/v1.0/me/calendar/getSchedule" || body["availabilityViewInterval"] != float64(30) ||
-		body["startTime"].(map[string]any)["timeZone"] != "UTC" || len(body["schedules"].([]any)) != 2 {
+		body["startTime"].(map[string]any)["timeZone"] != "UTC" || len(body["schedules"].([]any)) != 3 {
 		t.Fatalf("%+v", req)
 	}
 	out := jsonOut(t, e.run("freebusy", "--user", "anna@example.com", "--user", "nobody@example.com", "--from", "tomorrow 08:00", "--to", "tomorrow 12:00", "--json"))
