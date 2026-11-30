@@ -62,6 +62,90 @@
       "summary": "Remove a config value"
     },
     {
+      "command": "contacts",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/contacts",
+      "scopes": [
+        "Contacts.Read"
+      ],
+      "summary": "List or find your Outlook contacts"
+    },
+    {
+      "command": "event create",
+      "class": "write",
+      "method": "POST",
+      "path": "/me/events",
+      "scopes": [
+        "Calendars.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "flag_class": {
+        "--attendee": "send"
+      },
+      "summary": "Create an event (--attendee sends invitations)"
+    },
+    {
+      "command": "event delete",
+      "class": "delete",
+      "method": "DELETE",
+      "path": "/me/events/{id}",
+      "scopes": [
+        "Calendars.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "summary": "Delete an event; send class when that cancels a meeting or declines an invitation"
+    },
+    {
+      "command": "event respond",
+      "class": "send",
+      "method": "POST",
+      "path": "/me/events/{id}/accept",
+      "scopes": [
+        "Calendars.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "flag_class": {
+        "--no-notify": "write"
+      },
+      "summary": "Accept, decline or tentatively accept an invitation (--no-notify sends nothing)"
+    },
+    {
+      "command": "event update",
+      "class": "write",
+      "method": "PATCH",
+      "path": "/me/events/{id}",
+      "scopes": [
+        "Calendars.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "flag_class": {
+        "--add-attendee": "send",
+        "--remove-attendee": "send"
+      },
+      "summary": "Change an event (If-Match); send class when the event has attendees"
+    },
+    {
+      "command": "events",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/calendarView",
+      "scopes": [
+        "Calendars.ReadWrite"
+      ],
+      "summary": "List events in a range of days, or find them by words"
+    },
+    {
+      "command": "freebusy",
+      "class": "read",
+      "method": "POST",
+      "path": "/me/calendar/getSchedule",
+      "scopes": [
+        "Calendars.ReadWrite"
+      ],
+      "summary": "Busy and free times of people"
+    },
+    {
       "command": "init",
       "class": "none",
       "scopes": [],
@@ -197,10 +281,40 @@
       "summary": "Show the signed-in user"
     },
     {
+      "command": "people",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/people",
+      "scopes": [
+        "People.Read"
+      ],
+      "summary": "Find people you work with by name, with their addresses"
+    },
+    {
+      "command": "today",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/calendarView",
+      "scopes": [
+        "Calendars.ReadWrite"
+      ],
+      "summary": "Events today and tomorrow"
+    },
+    {
       "command": "version",
       "class": "none",
       "scopes": [],
       "summary": "Print the version"
+    },
+    {
+      "command": "week",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/calendarView",
+      "scopes": [
+        "Calendars.ReadWrite"
+      ],
+      "summary": "Events of the next seven days"
     }
   ]
 }

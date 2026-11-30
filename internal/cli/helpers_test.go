@@ -14,6 +14,7 @@ type testApp struct {
 	env    map[string]string
 	stdin  string
 	term   bool
+	now    time.Time // fixed clock; zero means the real one
 	prep   func(a *app)
 	stdout strings.Builder
 	stderr strings.Builder
@@ -45,6 +46,9 @@ func (ta *testApp) run(args ...string) out {
 		stdin:      strings.NewReader(ta.stdin),
 		sleep:      func(time.Duration) {},
 		isTerminal: func() bool { return ta.term },
+	}
+	if !ta.now.IsZero() {
+		a.now = func() time.Time { return ta.now }
 	}
 	if ta.prep != nil {
 		ta.prep(a)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -55,8 +56,9 @@ func (m mailbox) prefix() string {
 	return "/users/" + url.PathEscape(m.address)
 }
 
-// mailSession is what every mail command works with once the guardrails
-// have passed: the account, the mailbox, its ref namespace and a client.
+// mailSession is what every mail and calendar command works with once the
+// guardrails have passed: the account, the mailbox (whose calendar the
+// calendar commands use), its ref namespace and a client.
 type mailSession struct {
 	a   *app
 	ctx context.Context
@@ -65,6 +67,8 @@ type mailSession struct {
 	ns  refs.Namespace
 	c   *api.Client
 	idx *refs.Index
+	// calendar sends the configured timezone preference with every request.
+	calendar bool
 }
 
 // refAccount is the namespace refs of the account's own mailbox use. Proxy
@@ -101,13 +105,25 @@ func (a *app) resolveMailbox(t target, v string) (mailbox, error) {
 }
 
 // openMail applies the guardrails for one mail operation (before any network
-// I/O), then resolves account, mailbox and, if given, a ref. A ref carries
-// its mailbox (office/3 is in the shared mailbox office); --mailbox may name
-// the same one but not another.
+// I/O), then resolves account, mailbox and, if given, a message ref.
 func (a *app) openMail(cmd *cobra.Command, what, class string, leaves bool, ref string) (*mailSession, string, error) {
 	if err := a.checkRisk(cmd, what, class, leaves, a.currentAccount(cmd)); err != nil {
 		return nil, "", err
 	}
+	return a.openBox(cmd, ref, refs.KindMessage)
+}
+
+// refMessages are the message keys a ref error uses, per kind of ref.
+var refMessages = map[string]struct{ unknown, wrongKind string }{
+	refs.KindMessage: {"mail.unknown_ref", "mail.event_ref"},
+	refs.KindEvent:   {"event.unknown_ref", "event.message_ref"},
+}
+
+// openBox resolves account, mailbox and, if given, a ref of the given kind,
+// and builds the client. It applies no guardrail: callers check the risk
+// first. A ref carries its mailbox (office/3 is in the shared mailbox
+// office); --mailbox may name the same one but not another.
+func (a *app) openBox(cmd *cobra.Command, ref, kind string) (*mailSession, string, error) {
 	t, err := a.resolveTarget(cmd)
 	if err != nil {
 		return nil, "", err
@@ -118,12 +134,15 @@ func (a *app) openMail(cmd *cobra.Command, what, class string, leaves bool, ref 
 	}
 	s := &mailSession{a: a, ctx: cmd.Context(), t: t, idx: a.refsIndex()}
 	acctNS := refAccount(t.name)
+	msgs := refMessages[kind]
 	var id string
 	if ref != "" {
 		ns, rid, err := s.idx.Resolve(ref, acctNS)
 		switch {
+		case ns.Account != "" && ns.Kind != kind:
+			return nil, "", api.New(api.KindUsage, a.t(msgs.wrongKind, ref))
 		case errors.Is(err, refs.ErrUnknownRef):
-			return nil, "", api.New(api.KindUsage, a.t("mail.unknown_ref", ref))
+			return nil, "", api.New(api.KindUsage, a.t(msgs.unknown, ref))
 		case err != nil:
 			return nil, "", api.New(api.KindUsage, a.t("mail.refs_unreadable", err.Error()))
 		}
@@ -137,7 +156,7 @@ func (a *app) openMail(cmd *cobra.Command, what, class string, leaves bool, ref 
 				addr = t.acct.Mailboxes[ns.Mailbox]
 			}
 			if addr == "" {
-				return nil, "", api.New(api.KindUsage, a.t("mail.unknown_ref", ref))
+				return nil, "", api.New(api.KindUsage, a.t(msgs.unknown, ref))
 			}
 			if mb.alias != "" && mb.alias != ns.Mailbox {
 				return nil, "", api.New(api.KindUsage, a.t("mail.ref_other_mailbox", ref, mb.alias))
@@ -148,7 +167,7 @@ func (a *app) openMail(cmd *cobra.Command, what, class string, leaves bool, ref 
 		}
 	}
 	s.mb = mb
-	s.ns = refs.Namespace{Account: acctNS, Mailbox: mb.alias}
+	s.ns = refs.Namespace{Account: acctNS, Mailbox: mb.alias, Kind: kind}
 	c, err := a.graphClient(cmd, t)
 	if err != nil {
 		return nil, "", err
@@ -159,7 +178,13 @@ func (a *app) openMail(cmd *cobra.Command, what, class string, leaves bool, ref 
 
 // do sends a request below the mailbox prefix.
 func (s *mailSession) do(method, path string, q url.Values, body any, prefer ...string) (*api.Response, error) {
-	req := api.Request{Method: method, Path: s.mb.prefix() + path, Query: q, Prefer: prefer}
+	return s.doHeaders(method, path, q, body, nil, prefer...)
+}
+
+// doHeaders is do with extra headers (If-Match). Calendar sessions add the
+// timezone preference to every request.
+func (s *mailSession) doHeaders(method, path string, q url.Values, body any, h http.Header, prefer ...string) (*api.Response, error) {
+	req := api.Request{Method: method, Path: s.mb.prefix() + path, Query: q, Prefer: prefer, Headers: h, Calendar: s.calendar}
 	if body != nil {
 		raw, err := marshal(body)
 		if err != nil {
