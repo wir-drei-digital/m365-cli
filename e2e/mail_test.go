@@ -536,6 +536,7 @@ func TestMailSendAllowed(t *testing.T) {
 	out := jsonOut(t, e.run("mail", "draft", "--to", "a@example.com", "--subject", "Draft", "--body", "Text", "--json"))
 	ref := out["ref"].(string)
 	expectErr(t, e.run("mail", "send", ref, "--force", "--body", "changed"), 2, "usage")
+	expectErr(t, e.run("mail", "send", ref, "--force", "--no-signoff"), 2, "usage")
 	r = e.run("mail", "send", ref, "--force")
 	expectOK(t, r)
 	if msg, _ := g.Message("me", out["id"].(string)); msg.IsDraft || msg.Body != "Text" {

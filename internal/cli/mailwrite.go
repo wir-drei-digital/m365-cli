@@ -456,7 +456,7 @@ func (a *app) mailSendCommand() *cobra.Command {
 			if len(args) == 0 {
 				return a.createAndMaybeSend(cmd, spec.Command, spec.Class, true)
 			}
-			for _, f := range []string{"to", "cc", "bcc", "subject", "body", "body-file", "attach", "html"} {
+			for _, f := range []string{"to", "cc", "bcc", "subject", "body", "body-file", "attach", "html", "no-signoff"} {
 				if cmd.Flags().Changed(f) {
 					return api.New(api.KindUsage, a.t("mail.send_ref_no_compose", "--"+f))
 				}
