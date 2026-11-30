@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -65,11 +66,30 @@ func (a *app) editConfig(cmd *cobra.Command, what, key string, edit func(*config
 	if err != nil {
 		return a.configErr(err)
 	}
+	signedIn := map[string]bool{}
+	for n, ac := range c.Accounts {
+		signedIn[n] = ac.HomeAccountID != ""
+	}
 	if err := edit(c); err != nil {
 		return a.configErr(err)
 	}
+	// An account that is gone, or whose sign-in the edit invalidated (a
+	// different login), loses its tokens too.
+	for n, was := range signedIn {
+		if ac := c.Accounts[n]; was && (ac == nil || ac.HomeAccountID == "") {
+			if err := a.local.purge(n); err != nil {
+				return err
+			}
+			_ = config.RemoveMeta(config.MetaPath(a.res.Path, n))
+		}
+	}
 	if err := a.saveConfig(c); err != nil {
 		return a.configErr(err)
+	}
+	for _, n := range c.AccountNames() {
+		if _, existed := signedIn[n]; !existed {
+			fmt.Fprintln(a.stderr, a.t("config.created_account", n))
+		}
 	}
 	if wantJSON(cmd) {
 		return a.printJSON(struct {

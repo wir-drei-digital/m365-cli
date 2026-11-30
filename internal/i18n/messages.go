@@ -405,4 +405,8 @@ var catalog = map[string]map[string]string{
 		EN: "M365_AUTHORITY_HOST is accepted only for loopback addresses (tests); sign-in always uses login.microsoftonline.com",
 		DE: "M365_AUTHORITY_HOST wird nur für Loopback-Adressen akzeptiert (Tests); die Anmeldung läuft immer über login.microsoftonline.com",
 	},
+	"config.created_account": {
+		EN: "created account %s",
+		DE: "Konto %s angelegt",
+	},
 }

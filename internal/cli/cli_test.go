@@ -603,3 +603,68 @@ func TestConsentURLAuthorityLoopbackOnly(t *testing.T) {
 		t.Fatalf("%q", o.stdout)
 	}
 }
+
+func signedInApp(t *testing.T) (*testApp, string) {
+	idp := testfake.NewIdP(3600)
+	t.Cleanup(idp.Close)
+	g := testfake.NewGraph()
+	t.Cleanup(g.Close)
+	ta, _ := localApp(t, idp, g)
+	ta.run("config", "set", "account.work.storage", "file").ok(t)
+	ta.run("auth", "login", "--device-code").ok(t)
+	cache := filepath.Join(config.TokenDir(ta.configPath()), "work.json")
+	if _, err := os.Stat(cache); err != nil {
+		t.Fatal(err)
+	}
+	return ta, cache
+}
+
+// Removing an account removes its tokens too.
+func TestUnsetAccountPurgesTokens(t *testing.T) {
+	ta, cache := signedInApp(t)
+	ta.run("config", "unset", "account.work").ok(t)
+	if _, err := os.Stat(cache); !os.IsNotExist(err) {
+		t.Fatal("tokens left behind")
+	}
+	if config.LoadMeta(config.MetaPath(ta.configPath(), "work")) != nil {
+		t.Fatal("metadata left behind")
+	}
+}
+
+// A different login invalidates the stored sign-in; the same login (any
+// case) keeps it.
+func TestChangingLoginSignsOut(t *testing.T) {
+	ta, cache := signedInApp(t)
+	ta.run("config", "set", "account.work.login", "SOMEONE@example.com").ok(t)
+	if m := ta.run("auth", "status").json(t); m["signed_in"] != true {
+		t.Fatalf("same login: %v", m)
+	}
+	ta.run("config", "set", "account.work.login", "other@example.com").ok(t)
+	c, _ := config.Load(ta.configPath())
+	if a := c.Accounts["work"]; a.Tenant != "" || a.HomeAccountID != "" || a.Login != "other@example.com" {
+		t.Fatalf("%+v", a)
+	}
+	if _, err := os.Stat(cache); !os.IsNotExist(err) {
+		t.Fatal("tokens of the old login left behind")
+	}
+	if m := ta.run("auth", "status").json(t); m["signed_in"] != false {
+		t.Fatalf("status %v", m)
+	}
+}
+
+// Creating an account by setting one of its keys says so on stderr, so a
+// typo in the name is visible.
+func TestConfigSetNotesNewAccount(t *testing.T) {
+	ta := newTestApp(t)
+	o := ta.run("config", "set", "account.wrok.storage", "file").ok(t)
+	if !strings.Contains(o.stderr, "created account wrok") {
+		t.Fatalf("stderr %q", o.stderr)
+	}
+	if o = ta.run("config", "set", "account.wrok.storage", "auto").ok(t); o.stderr != "" {
+		t.Fatalf("no note for an existing account: %q", o.stderr)
+	}
+	ta.env["M365_LANG"] = "de"
+	if o = ta.run("config", "set", "account.work.storage", "file").ok(t); !strings.Contains(o.stderr, "Konto work angelegt") {
+		t.Fatalf("de: %q", o.stderr)
+	}
+}

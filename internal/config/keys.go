@@ -97,7 +97,13 @@ func Set(c *Config, key, value string) error {
 		if !strings.Contains(value, "@") {
 			return &Err{MsgKey: "config.bad_address", Args: []any{key}}
 		}
-		apply = func(a *Account) { a.Login = value }
+		apply = func(a *Account) {
+			if a.Login != "" && !strings.EqualFold(a.Login, value) {
+				// A different person: the stored sign-in no longer applies.
+				a.Tenant, a.HomeAccountID = "", ""
+			}
+			a.Login = value
+		}
 	case field == "client_id":
 		if strings.TrimSpace(value) == "" {
 			return &Err{MsgKey: "config.empty_value", Args: []any{key}}

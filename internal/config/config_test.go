@@ -379,3 +379,17 @@ func TestWriteWhileTargetOpen(t *testing.T) {
 		t.Fatalf("%q", b)
 	}
 }
+
+func TestSetLoginClearsSignIn(t *testing.T) {
+	c := &Config{}
+	a := c.EnsureAccount("work")
+	a.Login, a.Tenant, a.HomeAccountID = "someone@example.com", "t", "h"
+	Set(c, "account.work.login", "Someone@Example.com")
+	if a.Tenant != "t" || a.HomeAccountID != "h" {
+		t.Fatal("same login keeps the sign-in")
+	}
+	Set(c, "account.work.login", "other@example.com")
+	if a.Tenant != "" || a.HomeAccountID != "" {
+		t.Fatal("a different login clears the sign-in")
+	}
+}
