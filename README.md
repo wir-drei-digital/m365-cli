@@ -240,7 +240,7 @@ An address that is not configured is a `usage` error. A Microsoft 365 group addr
 ## Usage
 
 ```sh
-m365 commands --json                       # the catalog: class, scopes, Graph path, flag_class
+m365 commands --json                       # the catalog: class, scopes, Graph path, flag_class, flag_scopes
 m365 me --json
 m365 api GET /me/mailFolders               # raw Graph v1.0 request, guardrails apply
 m365 api GET /me/messages --query '$top=5' --query '$select=subject'
@@ -265,7 +265,8 @@ never replayed (`outcome_unknown`).
 - **Risk classes.** Every command and every known `api` path is `read`, `write`, `send` or
   `delete`. `send` means something leaves the mailbox: mail, invitations, cancellations, meeting
   responses. A flag can raise the class of one call: `mail reply` and `mail forward` are
-  `write`, with `--send` they are `send` (the catalog lists this under `flag_class`).
+  `write`, with `--send` they are `send` and need `Mail.Send` (the catalog lists this under
+  `flag_class` and `flag_scopes`).
 - **`--force`** is required for `send` and `delete`. It is checked before any network I/O and
   cannot be set through the environment, so the decision stays visible in an agent's transcript.
 - **`policy.send`** (per account, default `false`) refuses `send` even with `--force`.

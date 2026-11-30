@@ -21,8 +21,9 @@ yourself: `m365 auth login` and `m365 init` need a human.
 
 **Discover commands** with `m365 commands --json`: each entry has `command`, `class` (`read`,
 `write`, `send`, `delete`, `none`, or `by_path` for `api`), `scopes`, for Graph commands
-`method` and `path`, and in `flag_class` the flags that raise the class of one call (`--send`
-makes `mail reply` and `mail forward` class `send`).
+`method` and `path`, in `flag_class` the flags that raise the class of one call (`--send`
+makes `mail reply` and `mail forward` class `send`), and in `flag_scopes` the extra scopes such a
+flag needs (`--send` needs `Mail.Send`).
 
 **Commands available now**
 

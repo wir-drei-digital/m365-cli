@@ -98,6 +98,11 @@
       "flag_class": {
         "--send": "send"
       },
+      "flag_scopes": {
+        "--send": [
+          "Mail.Send"
+        ]
+      },
       "summary": "Save a forward as a draft (--send sends it)"
     },
     {
@@ -151,6 +156,11 @@
       ],
       "flag_class": {
         "--send": "send"
+      },
+      "flag_scopes": {
+        "--send": [
+          "Mail.Send"
+        ]
       },
       "summary": "Save a reply as a draft (--all for everyone, --send sends it)"
     },

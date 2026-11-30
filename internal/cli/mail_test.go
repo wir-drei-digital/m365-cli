@@ -130,3 +130,25 @@ func TestReadOnlyRefusesMailWrites(t *testing.T) {
 		t.Fatal("refusals sent requests")
 	}
 }
+
+// --send raises both the class and the scopes of reply and forward.
+func TestSendFlagInCatalog(t *testing.T) {
+	m := newTestApp(t).run("commands", "--json").json(t)
+	found := 0
+	for _, c := range m["commands"].([]any) {
+		e := c.(map[string]any)
+		if e["command"] != "mail reply" && e["command"] != "mail forward" {
+			continue
+		}
+		found++
+		fc, _ := e["flag_class"].(map[string]any)
+		fs, _ := e["flag_scopes"].(map[string]any)
+		send, _ := fs["--send"].([]any)
+		if fc["--send"] != "send" || len(send) != 1 || send[0] != config.ScopeMailSend {
+			t.Fatalf("%v", e)
+		}
+	}
+	if found != 2 {
+		t.Fatal(found)
+	}
+}
