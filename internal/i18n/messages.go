@@ -535,6 +535,14 @@ var catalog = map[string]map[string]string{
 		EN: "the range holds more than %d events and the list above is partial; narrow the range (--from, --to, --days)",
 		DE: "der Zeitraum hat mehr als %d Termine und die Liste oben ist unvollständig; grenze den Zeitraum ein (--from, --to, --days)",
 	},
+	"event.incomplete_hits": {
+		EN: "more than %d events match and the list above is partial; add words, narrow the range or raise --top (at most 50)",
+		DE: "mehr als %d Termine passen und die Liste oben ist unvollständig; ergänze Wörter, grenze den Zeitraum ein oder erhöhe --top (höchstens 50)",
+	},
+	"event.incomplete_search": {
+		EN: "the range holds more than %d events, only those were searched and the list above may miss some; narrow the range (--from, --to, --days)",
+		DE: "der Zeitraum hat mehr als %d Termine, nur diese wurden durchsucht und der Liste oben können welche fehlen; grenze den Zeitraum ein (--from, --to, --days)",
+	},
 	"event.is_series": {
 		EN: "this is a whole series; add --series to change or delete all of it, or use the ref of one occurrence from `m365 events`",
 		DE: "das ist eine ganze Serie; ergänze --series, um sie ganz zu ändern oder zu löschen, oder nimm die Ref eines einzelnen Termins aus `m365 events`",

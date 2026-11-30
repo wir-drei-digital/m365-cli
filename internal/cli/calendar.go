@@ -23,6 +23,10 @@ const eventSelect = "id,subject,start,end,isAllDay,location,organizer,attendees,
 // maxEventPages bounds how many nextLink pages one listing follows.
 const maxEventPages = 20
 
+// maxSearchEvents is how many events a search with words reads at most
+// (pages of maxTop), before it filters them here.
+const maxSearchEvents = maxEventPages * maxTop
+
 // openEvents applies the guardrails for one calendar operation (before any
 // network I/O), then resolves account, mailbox and, if given, an event ref.
 func (a *app) openEvents(cmd *cobra.Command, what, class string, leaves bool, ref string) (*mailSession, string, error) {
@@ -255,9 +259,9 @@ func nextQuery(link string) (url.Values, bool) {
 	return q, true
 }
 
-// collectEvents reads a calendarView up to top events, following nextLink.
-// complete is false when more remain.
-func (s *mailSession) collectEvents(path string, q url.Values, top int) (evs []graphEvent, complete bool, err error) {
+// collectEvents reads a calendarView up to limit events, following
+// nextLink. complete is false when more remain.
+func (s *mailSession) collectEvents(path string, q url.Values, limit int) (evs []graphEvent, complete bool, err error) {
 	for page := 1; ; page++ {
 		resp, err := s.do("GET", path, q, nil)
 		if err != nil {
@@ -271,13 +275,13 @@ func (s *mailSession) collectEvents(path string, q url.Values, top int) (evs []g
 			return nil, false, err
 		}
 		evs = append(evs, list.Value...)
-		if len(evs) > top {
-			return evs[:top], false, nil
+		if len(evs) > limit {
+			return evs[:limit], false, nil
 		}
 		if list.NextLink == "" {
 			return evs, true, nil
 		}
-		if len(evs) == top || page >= maxEventPages {
+		if len(evs) == limit || page >= maxEventPages {
 			return evs, false, nil
 		}
 		if q, err = nextQueryErr(s.a, list.NextLink); err != nil {
@@ -309,16 +313,27 @@ func (a *app) listEvents(cmd *cobra.Command, name string, rng dayRange, words []
 	if err != nil {
 		return err
 	}
+	// Without words a listing reads --top events. Words are matched here,
+	// so a search reads the whole range (up to maxSearchEvents) and then
+	// keeps --top of the hits.
+	limit, page := top, top
+	if len(words) > 0 {
+		limit, page = maxSearchEvents, maxTop
+	}
 	q := url.Values{
 		"startDateTime": {utcParam(rng.from)},
 		"endDateTime":   {utcParam(rng.to)},
 		"$select":       {eventSelect},
 		"$orderby":      {"start/dateTime"},
-		"$top":          {strconv.Itoa(top)},
+		"$top":          {strconv.Itoa(page)},
 	}
-	evs, complete, err := s.collectEvents(base+"/calendarView", q, top)
+	evs, complete, err := s.collectEvents(base+"/calendarView", q, limit)
 	if err != nil {
 		return err
+	}
+	incomplete := ""
+	if !complete {
+		incomplete = a.t("event.incomplete", top)
 	}
 	if len(words) > 0 {
 		var hits []graphEvent
@@ -328,6 +343,13 @@ func (a *app) listEvents(cmd *cobra.Command, name string, rng dayRange, words []
 			}
 		}
 		evs = hits
+		switch {
+		case !complete:
+			incomplete = a.t("event.incomplete_search", maxSearchEvents)
+		case len(evs) > top:
+			evs, complete = evs[:top], false
+			incomplete = a.t("event.incomplete_hits", top)
+		}
 	}
 	ids := make([]string, len(evs))
 	for i, e := range evs {
@@ -345,7 +367,7 @@ func (a *app) listEvents(cmd *cobra.Command, name string, rng dayRange, words []
 		return err
 	}
 	if !complete {
-		return api.New(api.KindIncomplete, a.t("event.incomplete", top))
+		return api.New(api.KindIncomplete, incomplete)
 	}
 	return nil
 }

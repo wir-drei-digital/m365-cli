@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -237,6 +238,46 @@ func TestCalendarEvents(t *testing.T) {
 	expectErr(t, e.run("event", "update", "work/e99", "--title", "x"), 2, "usage")
 	if len(g.Requests()) != before {
 		t.Fatal("usage errors sent requests")
+	}
+}
+
+// Words are matched here, so a search pages through the whole range (up to
+// 1000 events), not just the first --top.
+func TestEventsSearchBeyondFirstPage(t *testing.T) {
+	e, g := calEnv(t)
+	var evs []testfake.Event
+	for i := 0; i < 60; i++ {
+		evs = append(evs, testfake.Event{ID: fmt.Sprintf("ev-fill-%02d", i), Subject: "Filler", IsOrganizer: true,
+			Start: at(i/8, 8+i%8, 0), End: at(i/8, 8+i%8, 30)})
+	}
+	evs = append(evs, testfake.Event{ID: "ev-needle", Subject: "Needle", Start: at(9, 10, 0), End: at(9, 11, 0), IsOrganizer: true})
+	g.SeedCalendar("me", nil, evs)
+
+	out := jsonOut(t, e.run("events", "needle", "--from", "today", "--days", "10", "--json"))
+	if hits := out["events"].([]any); len(hits) != 1 || hits[0].(map[string]any)["id"] != "ev-needle" || out["complete"] != true {
+		t.Fatalf("%v", out)
+	}
+	// More hits than --top: partial, incomplete.
+	r := e.run("events", "filler", "--from", "today", "--days", "10", "--top", "5")
+	if r.code != 1 || errLine(t, r)["kind"] != "incomplete" || strings.Count(r.stdout, "Filler") != 5 {
+		t.Fatalf("%d %q %q", r.code, r.stdout, r.stderr)
+	}
+	// Without words --top still bounds the listing.
+	r = e.run("events", "--from", "today", "--days", "10")
+	if r.code != 1 || errLine(t, r)["kind"] != "incomplete" {
+		t.Fatalf("%d %q", r.code, r.stderr)
+	}
+
+	// More than 1000 events in the range: the search stops there and says so.
+	evs = nil
+	for i := 0; i < 1001; i++ {
+		evs = append(evs, testfake.Event{ID: fmt.Sprintf("ev-many-%04d", i), Subject: "Many", IsOrganizer: true,
+			Start: at(i/100, 8, 0), End: at(i/100, 9, 0)})
+	}
+	g.SeedCalendar("me", nil, evs)
+	r = e.run("events", "nothing", "--from", "today", "--days", "20")
+	if r.code != 1 || errLine(t, r)["kind"] != "incomplete" || !strings.Contains(errLine(t, r)["error"].(string), "1000") {
+		t.Fatalf("%d %q", r.code, r.stderr)
 	}
 }
 
