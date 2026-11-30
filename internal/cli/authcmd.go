@@ -341,7 +341,7 @@ func (a *app) authConsentURLCommand() *cobra.Command {
 			if clientID == "" {
 				return api.New(api.KindUsage, a.t("auth.no_client_id", orDash(name)))
 			}
-			if err := api.CheckBase(a.lang, a.res.AuthorityHost, "login.microsoftonline.com", a.res.AllowCustomBase); err != nil {
+			if err := api.CheckAuthority(a.lang, a.res.AuthorityHost, a.res.AllowCustomBase); err != nil {
 				return err
 			}
 			scopes := config.Scopes(acct)

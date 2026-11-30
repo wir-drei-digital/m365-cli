@@ -122,6 +122,24 @@ func CheckBase(lang, base, expectedHost string, allowCustom bool) *Error {
 	return nil
 }
 
+// AuthorityHost is the only sign-in host accepted outside tests.
+const AuthorityHost = "login.microsoftonline.com"
+
+// CheckAuthority applies the confinement rule to the sign-in host. Unlike a
+// Graph base, a custom sign-in host is only accepted on loopback (and with
+// allowCustom): a remote one would let someone else serve the login page,
+// the device code or the consent link.
+func CheckAuthority(lang, host string, allowCustom bool) *Error {
+	u, err := url.Parse(host)
+	if err != nil || u.Host == "" {
+		return New(KindUsage, i18n.T(lang, "api.bad_base", host))
+	}
+	if !strings.EqualFold(u.Hostname(), AuthorityHost) && !isLoopback(u.Hostname()) {
+		return New(KindUsage, i18n.T(lang, "auth.authority_loopback_only"))
+	}
+	return CheckBase(lang, host, AuthorityHost, allowCustom)
+}
+
 // guard rejects a request locally, before anything is sent.
 func (c *Client) guard() *Error {
 	if c.Proxy {

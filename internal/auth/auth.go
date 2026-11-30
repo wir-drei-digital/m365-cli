@@ -23,8 +23,8 @@ import (
 	"github.com/wir-drei-digital/m365-cli/internal/store"
 )
 
-// AuthorityHost is the only identity host used without opt-in.
-const AuthorityHost = "login.microsoftonline.com"
+// AuthorityHost is the only identity host used outside tests.
+const AuthorityHost = api.AuthorityHost
 
 // FirstTenant is the authority of a first sign-in; afterwards the account's
 // tenant is pinned.
@@ -41,7 +41,7 @@ type Endpoint struct {
 
 // Check applies the credential confinement rule to the authority host.
 func (e Endpoint) Check() *api.Error {
-	return api.CheckBase(e.Lang, e.Host, AuthorityHost, e.AllowCustom)
+	return api.CheckAuthority(e.Lang, e.Host, e.AllowCustom)
 }
 
 func (e Endpoint) custom() bool {
@@ -61,7 +61,7 @@ func (e Endpoint) authority(tenant string) string {
 // for an http loopback authority the scheme rewrite described above.
 func (e Endpoint) HTTPClient() *http.Client {
 	var rt http.RoundTripper = http.DefaultTransport
-	if u, err := url.Parse(e.Host); err == nil && u.Scheme == "http" {
+	if u, err := url.Parse(e.Host); err == nil && u.Scheme == "http" && api.IsLoopback(u.Hostname()) {
 		rt = &downgrade{host: u.Host, next: http.DefaultTransport}
 	}
 	return &http.Client{

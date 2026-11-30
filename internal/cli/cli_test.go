@@ -590,3 +590,16 @@ func TestStateWithoutConfigLocation(t *testing.T) {
 		t.Fatal("state lives next to the config")
 	}
 }
+
+func TestConsentURLAuthorityLoopbackOnly(t *testing.T) {
+	ta := newTestApp(t, "M365_CLIENT_ID="+testfake.ClientID, "M365_ALLOW_CUSTOM_BASE=1",
+		"M365_AUTHORITY_HOST=https://login.example.com")
+	e := ta.run("auth", "consent-url", "--tenant", "example.com").wantErr(t, 2, "usage")
+	if !strings.Contains(e["error"].(string), "loopback") {
+		t.Fatalf("%v", e["error"])
+	}
+	ta.env["M365_AUTHORITY_HOST"] = "http://127.0.0.1:9"
+	if o := ta.run("auth", "consent-url", "--tenant", "example.com").ok(t); !strings.HasPrefix(o.stdout, "http://127.0.0.1:9/example.com/") {
+		t.Fatalf("%q", o.stdout)
+	}
+}

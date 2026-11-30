@@ -401,4 +401,8 @@ var catalog = map[string]map[string]string{
 		EN: "the mailbox alias %q must differ from the account name",
 		DE: "der Postfach-Alias %q muss sich vom Kontonamen unterscheiden",
 	},
+	"auth.authority_loopback_only": {
+		EN: "M365_AUTHORITY_HOST is accepted only for loopback addresses (tests); sign-in always uses login.microsoftonline.com",
+		DE: "M365_AUTHORITY_HOST wird nur für Loopback-Adressen akzeptiert (Tests); die Anmeldung läuft immer über login.microsoftonline.com",
+	},
 }

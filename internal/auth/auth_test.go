@@ -339,3 +339,31 @@ func TestDowngradeOnlyConfiguredHost(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A custom sign-in host is a phishing vector (a login page or device code
+// from someone else's server), so only loopback hosts are accepted, and only
+// with the opt-in.
+func TestAuthorityHostLoopbackOnly(t *testing.T) {
+	cases := []struct {
+		host  string
+		allow bool
+		ok    bool
+	}{
+		{"https://login.microsoftonline.com", false, true},
+		{"https://evil.example.com", true, false},
+		{"http://evil.example.com", true, false},
+		{"https://127.0.0.1:8443", true, true},
+		{"http://127.0.0.1:8080", true, true},
+		{"http://localhost:8080", true, true},
+		{"http://127.0.0.1:8080", false, false},
+	}
+	for _, tc := range cases {
+		err := Endpoint{Host: tc.host, AllowCustom: tc.allow, Lang: "en"}.Check()
+		if (err == nil) != tc.ok {
+			t.Errorf("%s allow=%v: %v", tc.host, tc.allow, err)
+		}
+	}
+	if (Endpoint{Host: "http://evil.example.com"}).HTTPClient().Transport != http.DefaultTransport {
+		t.Fatal("no downgrade for a non-loopback host")
+	}
+}
