@@ -211,7 +211,7 @@ m365 mail send work/7 --force                                # send a saved draf
 ```
 
 Recipients (`--to`, `--cc`, `--bcc`) are repeatable and comma-separated, each `addr` or
-`Name <addr>`. The body comes from `--body`, `--body-file <path>` or `--body-file -`; `--html`
+`Name <addr>`; `mail forward` takes `--to` only for now (no `--cc`/`--bcc`). The body comes from `--body`, `--body-file <path>` or `--body-file -`; `--html`
 sends it as HTML. Attachments below 3 MB are sent with the draft, larger ones through an upload
 session (150 MB in total). Replies and forwards put your text above the quoted original; a
 plain-text body is converted to HTML there (paragraphs and line breaks kept), because Outlook

@@ -429,7 +429,8 @@ func (a *app) mailForwardCommand() *cobra.Command {
 		Use:   "forward <ref>",
 		Short: lookupSpec("mail forward").Summary,
 		Long: "Save a forward as a draft, with your text above the forwarded message and its\n" +
-			"attachments. --send sends it right away (send class: needs --force and policy.send).",
+			"attachments. --send sends it right away (send class: needs --force and policy.send).\n" +
+			"Recipients go in --to only for now; --cc and --bcc are not supported on forwards.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.replyLike(cmd, "mail forward", args[0])

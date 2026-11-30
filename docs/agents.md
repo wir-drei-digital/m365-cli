@@ -48,7 +48,8 @@ flag needs (`--send` needs `Mail.Send`).
   with `<n>` the file is saved under a sanitized name (`path` and `bytes` in `--json`). Existing
   files are not replaced without `--overwrite`. Link attachments print the link.
 - `m365 mail draft --to <addr> --subject <s> (--body <text> | --body-file <path|->) [--cc …] [--attach <file>]`
-- `m365 mail reply <ref> [--all] --body …`, `m365 mail forward <ref> --to <addr> [--body …]`:
+- `m365 mail reply <ref> [--all] --body …`, `m365 mail forward <ref> --to <addr> [--body …]` (forward
+  takes `--to` only, no `--cc`):
   drafts in the same conversation, your text above the quoted original. The output names the
   draft's `ref`.
 - `m365 mail mark <ref> --read|--unread|--flag|--unflag`, `m365 mail move <ref> --folder <name>`.
