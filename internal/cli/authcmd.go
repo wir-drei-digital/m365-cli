@@ -243,10 +243,13 @@ func (a *app) status(flag string) authStatus {
 		st.Login = acct.Login
 		st.Tenant = acct.Tenant
 	}
-	if th := a.throttle().Active(); len(th) > 0 {
-		st.ThrottledUntil = map[string]string{}
-		for k, u := range th {
-			st.ThrottledUntil[k] = u.Format(time.RFC3339)
+	prefix := throttleScope(a.res.Mode, name) + "|"
+	for k, u := range a.throttle().Active() {
+		if mailbox, ok := strings.CutPrefix(k, prefix); ok {
+			if st.ThrottledUntil == nil {
+				st.ThrottledUntil = map[string]string{}
+			}
+			st.ThrottledUntil[mailbox] = u.Format(time.RFC3339)
 		}
 	}
 
@@ -317,7 +320,7 @@ func ConsentURL(authorityHost, tenant, clientID string, scopes []string) string 
 	q.Set("client_id", clientID)
 	q.Set("scope", strings.Join(full, " "))
 	q.Set("redirect_uri", "http://localhost")
-	return trimSlash(authorityHost) + "/" + url.PathEscape(tenant) + "/v2.0/adminconsent?" + q.Encode()
+	return strings.TrimRight(authorityHost, "/") + "/" + url.PathEscape(tenant) + "/v2.0/adminconsent?" + q.Encode()
 }
 
 func (a *app) authConsentURLCommand() *cobra.Command {

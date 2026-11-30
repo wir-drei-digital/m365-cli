@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -35,6 +36,11 @@ func (a *app) apiCommand() *cobra.Command {
 			if !strings.HasPrefix(path, "/") {
 				return api.New(api.KindUsage, a.t("api.bad_path", path))
 			}
+			escaped, rawQuery, err := parseAPIPath(path)
+			if err != nil {
+				return api.New(api.KindUsage, a.t("api.unsafe_path"))
+			}
+			path = escaped
 			if rest, ok := strings.CutPrefix(path, "/v1.0/"); ok {
 				path = "/" + rest
 			}
@@ -45,11 +51,7 @@ func (a *app) apiCommand() *cobra.Command {
 			acct := a.currentAccount(cmd)
 			what := "api " + method + " " + path
 			if a.res.ReadOnly(acct) && method != http.MethodGet {
-				src := "policy.read_only"
-				if a.res.ReadOnlyEnv {
-					src = "M365_READ_ONLY"
-				}
-				return api.New(api.KindRefused, a.t("refused.read_only_api", src))
+				return api.New(api.KindRefused, a.t("refused.read_only_api", a.readOnlySource()))
 			}
 			class, leaves, _ := classifyAPI(method, path)
 			if method == http.MethodDelete && (class == ClassWrite || class == ClassRead) {
@@ -57,6 +59,9 @@ func (a *app) apiCommand() *cobra.Command {
 			}
 			if err := a.checkRisk(cmd, what, class, leaves, acct); err != nil {
 				return err
+			}
+			if rawQuery != "" {
+				path += "?" + rawQuery
 			}
 			t, err := a.resolveTarget(cmd)
 			if err != nil {
@@ -127,3 +132,28 @@ func (a *app) readData(data string) ([]byte, error) {
 	}
 	return raw, nil
 }
+
+// parseAPIPath returns the path exactly as it will be sent (escaped) and its
+// query. It refuses anything a client or server could read differently from
+// how it is classified: fragments (dropped by the HTTP client), backslashes,
+// encoded slashes or backslashes, and "." or ".." segments, also encoded.
+func parseAPIPath(p string) (escapedPath, rawQuery string, err error) {
+	lower := strings.ToLower(p)
+	if strings.ContainsAny(p, "#\\") || strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") {
+		return "", "", errUnsafePath
+	}
+	u, err := url.Parse(p)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.Fragment != "" {
+		return "", "", errUnsafePath
+	}
+	ep := u.EscapedPath()
+	for _, seg := range strings.Split(ep, "/") {
+		dec, derr := url.PathUnescape(seg)
+		if derr != nil || dec == "." || dec == ".." {
+			return "", "", errUnsafePath
+		}
+	}
+	return ep, u.RawQuery, nil
+}
+
+var errUnsafePath = errors.New("unsafe api path")

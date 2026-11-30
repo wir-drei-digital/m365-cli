@@ -12,9 +12,11 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/wir-drei-digital/m365-cli/internal/api"
 	"github.com/wir-drei-digital/m365-cli/internal/config"
 	"github.com/wir-drei-digital/m365-cli/internal/store"
 	"github.com/wir-drei-digital/m365-cli/internal/testfake"
@@ -319,13 +321,13 @@ func TestAPIGuardrailsSendNothing(t *testing.T) {
 
 func TestAPIRequests(t *testing.T) {
 	ta, g := riskApp(t, `{"send":false}`)
-	g.Handler = func(w http.ResponseWriter, r *http.Request) bool {
+	g.SetHandler(func(w http.ResponseWriter, r *http.Request) bool {
 		if r.Method != "GET" {
 			w.WriteHeader(204)
 			return true
 		}
 		return false
-	}
+	})
 	ta.run("api", "DELETE", "/me/messages/x", "--force").ok(t)
 	ta.run("api", "PATCH", "/me/messages/x", "--data", `{"isRead":true}`).ok(t)
 	ta.run("api", "GET", "/v1.0/me", "--query", "$select=id", "--query", "$top=1").ok(t)
@@ -509,5 +511,71 @@ func TestLocalPart(t *testing.T) {
 		if got := localPart(in); got != want {
 			t.Errorf("%q -> %q", in, got)
 		}
+	}
+}
+
+// `api` classifies exactly the path it sends; anything that a client or
+// server could reinterpret (fragments, encoded slashes, dot segments) is
+// refused before classification.
+func TestAPIPathRules(t *testing.T) {
+	bad := []string{
+		"/me/mailFolders/x#/messages",
+		"/me/messages/a%2Fb/send",
+		"/me/messages/a%2fb/send",
+		"/me/messages/a%5Cb",
+		"/me/messages/a%5cb",
+		`/me/messages/a\b`,
+		"/me/messages/./send",
+		"/me/messages/x/../../sendMail",
+		"/me/messages/%2e%2e/sendMail",
+		"/me/messages/%2E/send",
+		"/me/./messages",
+	}
+	for _, p := range bad {
+		if _, _, err := parseAPIPath(p); err == nil {
+			t.Errorf("%q must be refused", p)
+		}
+	}
+	good := []struct{ in, path, query string }{
+		{"/me/messages/AAMk=/send?x=1", "/me/messages/AAMk=/send", "x=1"},
+		{"/me/mailFolders/Inbox Folder/messages", "/me/mailFolders/Inbox%20Folder/messages", ""},
+		{"/users/office@example.com/messages", "/users/office@example.com/messages", ""},
+		{"/me/messages/a..b", "/me/messages/a..b", ""},
+	}
+	for _, tc := range good {
+		p, q, err := parseAPIPath(tc.in)
+		if err != nil || p != tc.path || q != tc.query {
+			t.Errorf("%q -> %q %q %v", tc.in, p, q, err)
+		}
+	}
+
+	ta, g := riskApp(t, `{"send":false}`)
+	for _, p := range bad {
+		ta.run("api", "POST", p, "--data", "{}").wantErr(t, 2, "usage")
+	}
+	if len(g.Requests()) != 0 {
+		t.Fatal("nothing sent")
+	}
+	// What is classified is what is sent.
+	g.SetHandler(func(w http.ResponseWriter, r *http.Request) bool { w.WriteHeader(201); return true })
+	ta.run("api", "POST", "/me/mailFolders/Inbox Folder/messages?x=1", "--data", "{}").ok(t)
+	r := g.Requests()[0]
+	if r.Path != "/v1.0/me/mailFolders/Inbox Folder/messages" || r.RawQuery != "x=1" {
+		t.Fatalf("sent %+v", r)
+	}
+}
+
+// One account's throttle does not leak into another account's status.
+func TestThrottleScopeInStatus(t *testing.T) {
+	ta := newTestApp(t, "M365_CLIENT_ID="+testfake.ClientID)
+	ta.run("config", "set", "account.a.storage", "file").ok(t)
+	ta.run("config", "set", "account.b.storage", "file").ok(t)
+	th := &api.Throttle{Path: filepath.Join(config.StateDir(ta.configPath()), "throttle.json")}
+	th.Remember("account:a|me", time.Now().Add(time.Minute))
+	if m := ta.run("auth", "status", "--account", "a").json(t); m["throttled_until"] == nil {
+		t.Fatalf("a: %v", m)
+	}
+	if m := ta.run("auth", "status", "--account", "b").json(t); m["throttled_until"] != nil {
+		t.Fatalf("b: %v", m)
 	}
 }

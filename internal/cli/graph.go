@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -87,10 +88,11 @@ func (a *app) graphClient(cmd *cobra.Command, t target) (*api.Client, error) {
 	if flagBool(cmd, "verbose") {
 		c.Log = &log.Logger{W: a.stderr}
 	}
+	c.ThrottleScope = throttleScope(a.res.Mode, t.name)
 	if a.res.Mode == config.ModeProxy {
 		c.Proxy = true
 		if a.res.ProxyURL != "" {
-			c.BaseURL = trimSlash(a.res.ProxyURL) + config.GraphVersion
+			c.BaseURL = strings.TrimRight(a.res.ProxyURL, "/") + config.GraphVersion
 		}
 		return c, nil
 	}
@@ -103,9 +105,11 @@ func (a *app) graphClient(cmd *cobra.Command, t target) (*api.Client, error) {
 	return c, nil
 }
 
-func trimSlash(s string) string {
-	for len(s) > 0 && s[len(s)-1] == '/' {
-		s = s[:len(s)-1]
+// throttleScope separates the remembered throttles of accounts, and of
+// proxy mode, in a shared state directory.
+func throttleScope(mode, account string) string {
+	if mode == config.ModeProxy {
+		return "proxy:" + account
 	}
-	return s
+	return "account:" + account
 }

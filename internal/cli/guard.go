@@ -18,11 +18,7 @@ func (a *app) checkRisk(cmd *cobra.Command, what, class string, leaves bool, acc
 		return nil
 	}
 	if a.res.ReadOnly(acct) {
-		src := "policy.read_only"
-		if a.res.ReadOnlyEnv {
-			src = "M365_READ_ONLY"
-		}
-		return api.New(api.KindRefused, a.t("refused.read_only", what, src))
+		return api.New(api.KindRefused, a.t("refused.read_only", what, a.readOnlySource()))
 	}
 	if a.res.Mode == config.ModeProxy && (class == ClassSend || leaves) {
 		return api.New(api.KindRefused, a.t("refused.proxy", what))
@@ -42,4 +38,12 @@ func (a *app) refuseInProxy(what string) error {
 		return api.New(api.KindRefused, a.t("refused.proxy_admin", what))
 	}
 	return nil
+}
+
+// readOnlySource names what switched read-only mode on.
+func (a *app) readOnlySource() string {
+	if a.res.ReadOnlyEnv {
+		return "M365_READ_ONLY"
+	}
+	return "policy.read_only"
 }
