@@ -5,9 +5,9 @@ and for people: one static binary for Linux, macOS and Windows, no runtime depen
 stdout carries the result and nothing else; every failure leaves one line of JSON on stderr with a
 stable `kind`.
 
-> **Status:** foundation. This version has configuration, sign-in, the Graph client, the error
-> contract, the guardrails, `m365 me` and the raw `m365 api` escape hatch. Mail, calendar,
-> contacts and people commands follow.
+> **Status:** mail. This version has configuration, sign-in, the Graph client, the error
+> contract, the guardrails, `m365 me`, the raw `m365 api` escape hatch and the mail commands.
+> Calendar, contacts and people commands follow.
 
 ## Install
 
@@ -158,10 +158,89 @@ kind `auth`.
 `M365_URL` should be `https`, or plain `http` only on loopback or inside the sandbox's own
 network: over plain `http` mail content travels in clear text, even though no credential does.
 
+## Mail
+
+```sh
+m365 mail list                              # inbox, newest 20: work/1, work/2, ...
+m365 mail list --unread --since monday      # --since takes today, monday, -7, 2026-11-01, 1.11.
+m365 mail list --folder sent --top 50       # inbox, sent, drafts, archive, deleted, junk, or a folder name
+m365 mail search offer 2026                 # Microsoft search, sorted newest first
+m365 mail read work/1                       # clean text; does not mark the message as read
+m365 mail mark work/1 --read                # or --unread, --flag, --unflag
+m365 mail move work/1 --folder archive
+```
+
+**Refs.** Listings show messages as `<account>/<n>` (`work/12`), or `<alias>/<n>` in a shared
+mailbox (`office/3`). The numbers stay with the message, also after a move, and every command
+that takes a ref also takes a full message id. `--json` carries both (`ref`, `id`) next to
+`received`, `from`, `to`, `cc`, `subject`, `is_read`, `flagged`, `has_attachments`,
+`conversation_id`.
+
+**Reading.** `mail read` shows the new text of a reply only: Microsoft drops the quoted history
+(`uniqueBody`). Forwards (`FW:`, `Fwd:`, `WG:`, `TR:`, `RV:`, `VS:`, `I:`, also behind tags such
+as `[EXTERNAL]`) show the whole body, because there the new text would drop the forwarded
+message. `--full` always shows the whole body. The text is cleaned without changing its words:
+Safe Links and Proofpoint links are unwrapped, `utm_*` and similar tracking parameters removed,
+invisible fill characters and image placeholders dropped. Above 3,000 characters the command
+refuses with kind `refused` and names the length; `--max-chars` raises the limit up to 30,000.
+It never cuts a text short.
+
+**Attachments.**
+
+```sh
+m365 mail attachment work/2                 # numbered list
+m365 mail attachment work/2 1               # save number 1 in the current directory
+m365 mail attachment work/2 1 --output ~/Downloads/ --overwrite
+```
+
+Names from the mail are sanitized (no directories, no `..`, no control characters, no reserved
+Windows names, no leading dot), so a file always lands directly in the target directory. An
+existing file is only replaced with `--overwrite`. Files are written `0600`. Attached messages are
+saved as `.eml`; link attachments print their link. At most 150 MB. Downloads stream into a
+temporary file next to the target; a download stops only when no data arrives for 30 seconds,
+and one that breaks off or passes the limit leaves nothing behind.
+
+**Drafts first.** Writing commands save drafts; a human (or an agent the human told to) sends.
+
+```sh
+m365 mail draft --to "Anna Example <anna@example.com>" --subject "Offer" --body-file offer.txt --attach offer.pdf
+m365 mail reply work/1 --body "Thanks, that works."          # draft in the same conversation
+m365 mail reply work/1 --all --body-file - < answer.txt      # body from stdin
+m365 mail forward work/2 --to someone@example.com --body "FYI"
+m365 mail send work/7 --force                                # send a saved draft as it is
+```
+
+Recipients (`--to`, `--cc`, `--bcc`) are repeatable and comma-separated, each `addr` or
+`Name <addr>`; `mail forward` takes `--to` only for now (no `--cc`/`--bcc`). The body comes from `--body`, `--body-file <path>` or `--body-file -`; `--html`
+sends it as HTML. Attachments below 3 MB are sent with the draft, larger ones through an upload
+session (150 MB in total). Replies and forwards put your text above the quoted original; a
+plain-text body is converted to HTML there (paragraphs and line breaks kept), because Outlook
+inserts it into the HTML conversation.
+
+**Sending** is class `send`: it needs `--force` and `policy.send: true` on the account (which adds
+`Mail.Send` at the next `m365 auth login`). `mail reply … --send`, `mail forward … --send` and
+`mail send --to … --subject … --body …` send in one call and append `policy.signoff` (after a
+blank line) unless `--no-signoff`; `mail send <ref>` sends a saved draft unchanged. If the
+connection breaks after a send left, the answer is `outcome_unknown`: look in Sent Items before
+sending again. Nothing is retried.
+
+**Shared mailboxes.** Configure them once, then add `--mailbox <alias|address>`:
+
+```sh
+m365 config set account.work.mailboxes.office office@example.com
+m365 auth login                                   # grants the .Shared scopes
+m365 mail list --mailbox office                   # office/1, office/2, ...
+m365 mail read office/1                           # the ref knows its mailbox
+```
+
+An address that is not configured is a `usage` error. A Microsoft 365 group address answers
+`forbidden` ("a group, not a shared mailbox"); a mailbox whose permissions are still propagating
+(up to 60 minutes) answers `not_found`.
+
 ## Usage
 
 ```sh
-m365 commands --json                       # the catalog: class, scopes, Graph path per command
+m365 commands --json                       # the catalog: class, scopes, Graph path, flag_class, flag_scopes
 m365 me --json
 m365 api GET /me/mailFolders               # raw Graph v1.0 request, guardrails apply
 m365 api GET /me/messages --query '$top=5' --query '$select=subject'
@@ -185,7 +264,9 @@ never replayed (`outcome_unknown`).
 
 - **Risk classes.** Every command and every known `api` path is `read`, `write`, `send` or
   `delete`. `send` means something leaves the mailbox: mail, invitations, cancellations, meeting
-  responses.
+  responses. A flag can raise the class of one call: `mail reply` and `mail forward` are
+  `write`, with `--send` they are `send` and need `Mail.Send` (the catalog lists this under
+  `flag_class` and `flag_scopes`).
 - **`--force`** is required for `send` and `delete`. It is checked before any network I/O and
   cannot be set through the environment, so the decision stays visible in an agent's transcript.
 - **`policy.send`** (per account, default `false`) refuses `send` even with `--force`.
@@ -256,7 +337,7 @@ make build            # bin/m365 (CGO_ENABLED=0); CLIENT_ID=... VERSION=... to e
 make build-proxyonly  # bin/m365-proxyonly
 make test             # go test ./...
 make golden           # regenerate the catalog golden file after reviewing the diff
-make check            # vet, staticcheck, tests (both builds), cross-compile: what CI runs
+make check            # gofmt, vet, staticcheck, tests (both builds), cross-compile: what CI runs
 ```
 
 `e2e/` builds the real binary and drives it against a fake Graph and a fake identity provider on

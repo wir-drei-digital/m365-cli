@@ -68,6 +68,125 @@
       "summary": "Interactive setup; needs a terminal"
     },
     {
+      "command": "mail attachment",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/messages/{id}/attachments",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "List a message's attachments, or save one"
+    },
+    {
+      "command": "mail draft",
+      "class": "write",
+      "method": "POST",
+      "path": "/me/messages",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "Save a new message as a draft"
+    },
+    {
+      "command": "mail forward",
+      "class": "write",
+      "method": "POST",
+      "path": "/me/messages/{id}/createForward",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "flag_class": {
+        "--send": "send"
+      },
+      "flag_scopes": {
+        "--send": [
+          "Mail.Send"
+        ]
+      },
+      "summary": "Save a forward as a draft (--send sends it)"
+    },
+    {
+      "command": "mail list",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/mailFolders/{folder}/messages",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "List messages in a folder, newest first"
+    },
+    {
+      "command": "mail mark",
+      "class": "write",
+      "method": "PATCH",
+      "path": "/me/messages/{id}",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "Mark a message read, unread, flagged or unflagged"
+    },
+    {
+      "command": "mail move",
+      "class": "write",
+      "method": "POST",
+      "path": "/me/messages/{id}/move",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "summary": "Move a message to another folder"
+    },
+    {
+      "command": "mail read",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/messages/{id}",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "Show a message as clean text (does not mark it read)"
+    },
+    {
+      "command": "mail reply",
+      "class": "write",
+      "method": "POST",
+      "path": "/me/messages/{id}/createReply",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "flag_class": {
+        "--send": "send"
+      },
+      "flag_scopes": {
+        "--send": [
+          "Mail.Send"
+        ]
+      },
+      "summary": "Save a reply as a draft (--all for everyone, --send sends it)"
+    },
+    {
+      "command": "mail search",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/messages",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "Search messages, newest first"
+    },
+    {
+      "command": "mail send",
+      "class": "send",
+      "method": "POST",
+      "path": "/me/messages/{id}/send",
+      "scopes": [
+        "Mail.ReadWrite",
+        "Mail.Send"
+      ],
+      "leaves_mailbox": true,
+      "summary": "Send a saved draft, or write and send a new message"
+    },
+    {
       "command": "me",
       "class": "read",
       "method": "GET",

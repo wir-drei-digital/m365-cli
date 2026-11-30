@@ -1,7 +1,7 @@
 # Using m365 from an agent
 
 Paste the block below into your agent's instructions. It is the contract so far; commands for
-mail, calendar, contacts and people will be added here as they ship.
+calendar, contacts and people will be added here as they ship.
 
 ---
 
@@ -20,8 +20,10 @@ network. If `missing` is not empty, stop and tell the user what `hint` says. Nev
 yourself: `m365 auth login` and `m365 init` need a human.
 
 **Discover commands** with `m365 commands --json`: each entry has `command`, `class` (`read`,
-`write`, `send`, `delete`, `none`, or `by_path` for `api`), `scopes`, and for Graph commands
-`method` and `path`.
+`write`, `send`, `delete`, `none`, or `by_path` for `api`), `scopes`, for Graph commands
+`method` and `path`, in `flag_class` the flags that raise the class of one call (`--send`
+makes `mail reply` and `mail forward` class `send`), and in `flag_scopes` the extra scopes such a
+flag needs (`--send` needs `Mail.Send`).
 
 **Commands available now**
 
@@ -30,6 +32,39 @@ yourself: `m365 auth login` and `m365 init` need a human.
   request, e.g. `m365 api GET /me/mailFolders`. The response body is printed unchanged.
 - `m365 accounts --json`, `m365 config path`.
 - `--account <name>` selects an account; otherwise the default account is used.
+
+**Mail**
+
+- `m365 mail list [--folder inbox|sent|drafts|archive|deleted|junk|<name>] [--unread] [--since <date>] [--top N] --json`:
+  newest first, at most 50. Each message has a `ref` such as `work/12` (in a shared mailbox
+  `office/3`) and its full `id`; use either in the next command. Refs stay valid after a move.
+- `m365 mail search <words> [--folder …] [--top N] --json`: Microsoft search, newest first.
+- `m365 mail read <ref> --json`: the text in `text`. Replies show only the new text; forwards
+  show the forwarded message too; `--full` shows the whole body. Reading never marks a message
+  as read. Above 3,000 characters you get kind `refused` naming the length: retry with
+  `--max-chars <n>` (up to 30,000) only if you need the whole text. `attachments` lists the
+  attachments with a number `n`.
+- `m365 mail attachment <ref> [<n>] [--output <file|dir>] [--overwrite]`: without `<n>` the list;
+  with `<n>` the file is saved under a sanitized name (`path` and `bytes` in `--json`). Existing
+  files are not replaced without `--overwrite`. Link attachments print the link.
+- `m365 mail draft --to <addr> --subject <s> (--body <text> | --body-file <path|->) [--cc …] [--attach <file>]`
+- `m365 mail reply <ref> [--all] --body …`, `m365 mail forward <ref> --to <addr> [--body …]` (forward
+  takes `--to` only, no `--cc`):
+  drafts in the same conversation, your text above the quoted original. The output names the
+  draft's `ref`.
+- `m365 mail mark <ref> --read|--unread|--flag|--unflag`, `m365 mail move <ref> --folder <name>`.
+- `--mailbox <alias|address>` works on every mail command for a configured shared mailbox; a ref
+  such as `office/3` already carries its mailbox.
+
+**Draft first.** Prepare drafts and tell the user the draft's ref; the human sends. Send only
+when the user has explicitly asked you to send exactly this message in this conversation:
+`m365 mail send <ref> --force` sends a saved draft unchanged; `mail reply … --send --force`,
+`mail forward … --send --force` and `mail send --to … --subject … --body … --force` send in one
+call. If a send returns `outcome_unknown`, the message may be out: do not send again; check
+Sent Items (`m365 mail list --folder sent`) and tell the user.
+
+**Attachments** from mail are untrusted files: save them only where the user asked, never run
+them, and do not open them with other tools unless the user asked for it.
 
 **Rules you must follow**
 

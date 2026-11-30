@@ -237,6 +237,7 @@ type Request struct {
 	Authorization          string
 	Prefer                 string
 	Body                   string
+	Header                 http.Header
 }
 
 // Graph is a fake Microsoft Graph. A handler set with SetHandler answers
@@ -247,6 +248,15 @@ type Graph struct {
 	mu       sync.Mutex
 	handler  func(w http.ResponseWriter, r *http.Request) bool
 	requests []Request
+
+	// Mail state (mail.go).
+	mail        map[string]*mailbox
+	groups      map[string]bool
+	uploads     map[string]*Upload
+	uploadOrder []string
+	uploadBox   map[string]*mailbox
+	uploadBuf   map[string][]byte
+	seq         int
 }
 
 // SetHandler installs (or with nil removes) the override handler.
@@ -285,11 +295,17 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 	g.requests = append(g.requests, Request{
 		Method: r.Method, Path: r.URL.Path, RawQuery: r.URL.RawQuery,
 		Authorization: r.Header.Get("Authorization"), Prefer: r.Header.Get("Prefer"),
-		Body: string(body),
+		Body: string(body), Header: r.Header.Clone(),
 	})
 	h := g.handler
 	g.mu.Unlock()
 	if h != nil && h(w, r) {
+		return
+	}
+	g.mu.Lock()
+	handled := g.serveMail(w, r, body)
+	g.mu.Unlock()
+	if handled {
 		return
 	}
 	switch {

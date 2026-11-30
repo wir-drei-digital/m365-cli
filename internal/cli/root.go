@@ -39,6 +39,7 @@ func (a *app) newRoot() *cobra.Command {
 		a.authCommand(),
 		a.initCommand(),
 		a.meCommand(),
+		a.mailCommand(),
 		a.apiCommand(),
 	)
 	return root
