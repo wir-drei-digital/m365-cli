@@ -239,14 +239,21 @@ type Request struct {
 	Body                   string
 }
 
-// Graph is a fake Microsoft Graph. Handler, when set, answers first; when
-// it returns false the default routes answer.
+// Graph is a fake Microsoft Graph. A handler set with SetHandler answers
+// first; when it returns false the default routes answer.
 type Graph struct {
-	Server  *httptest.Server
-	Handler func(w http.ResponseWriter, r *http.Request) bool
+	Server *httptest.Server
 
 	mu       sync.Mutex
+	handler  func(w http.ResponseWriter, r *http.Request) bool
 	requests []Request
+}
+
+// SetHandler installs (or with nil removes) the override handler.
+func (g *Graph) SetHandler(h func(w http.ResponseWriter, r *http.Request) bool) {
+	g.mu.Lock()
+	g.handler = h
+	g.mu.Unlock()
 }
 
 // NewGraph starts a fake Graph.
@@ -280,7 +287,7 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 		Authorization: r.Header.Get("Authorization"), Prefer: r.Header.Get("Prefer"),
 		Body: string(body),
 	})
-	h := g.Handler
+	h := g.handler
 	g.mu.Unlock()
 	if h != nil && h(w, r) {
 		return

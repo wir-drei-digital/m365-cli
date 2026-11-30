@@ -239,10 +239,10 @@ func TestProxyOnlyBuild(t *testing.T) {
 func TestRedirectRefused(t *testing.T) {
 	g := testfake.NewGraph()
 	defer g.Close()
-	g.Handler = func(w http.ResponseWriter, r *http.Request) bool {
+	g.SetHandler(func(w http.ResponseWriter, r *http.Request) bool {
 		http.Redirect(w, r, "https://elsewhere.example.com/v1.0/me", http.StatusFound)
 		return true
-	}
+	})
 	m := expectErr(t, proxyEnv(t, g).run("me"), 1, "validation")
 	if m["status"] != float64(302) || !strings.Contains(m["error"].(string), "elsewhere.example.com") {
 		t.Fatalf("%v", m)
@@ -255,9 +255,9 @@ func TestRedirectRefused(t *testing.T) {
 func TestRetryAfterThenSuccess(t *testing.T) {
 	g := testfake.NewGraph()
 	defer g.Close()
-	var n int32
-	g.Handler = func(w http.ResponseWriter, r *http.Request) bool {
-		if atomic.AddInt32(&n, 1) == 1 {
+	var n atomic.Int32
+	g.SetHandler(func(w http.ResponseWriter, r *http.Request) bool {
+		if n.Add(1) == 1 {
 			w.Header().Set("Retry-After", "1")
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(429)
@@ -265,7 +265,7 @@ func TestRetryAfterThenSuccess(t *testing.T) {
 			return true
 		}
 		return false
-	}
+	})
 	start := time.Now()
 	r := proxyEnv(t, g).run("me")
 	expectOK(t, r)
@@ -277,13 +277,13 @@ func TestRetryAfterThenSuccess(t *testing.T) {
 func TestRateLimitedThenFastFail(t *testing.T) {
 	g := testfake.NewGraph()
 	defer g.Close()
-	g.Handler = func(w http.ResponseWriter, r *http.Request) bool {
+	g.SetHandler(func(w http.ResponseWriter, r *http.Request) bool {
 		w.Header().Set("Retry-After", "1")
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(429)
 		w.Write([]byte(`{"error":{"code":"ApplicationThrottled","message":"invented"}}`))
 		return true
-	}
+	})
 	e := proxyEnv(t, g)
 	m := expectErr(t, e.run("me"), 1, "rate_limited")
 	if m["status"] != float64(429) || len(g.Requests()) != 3 {
@@ -298,7 +298,7 @@ func TestRateLimitedThenFastFail(t *testing.T) {
 		t.Fatalf("status remembers the throttle: %v", st)
 	}
 	time.Sleep(2100 * time.Millisecond)
-	g.Handler = nil
+	g.SetHandler(nil)
 	expectOK(t, e.run("me"))
 }
 
