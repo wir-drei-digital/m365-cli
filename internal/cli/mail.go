@@ -226,7 +226,7 @@ func (s *mailSession) resolveFolder(name string) (string, error) {
 		return hits[0].ID, nil
 	case 0:
 		// Folder names come from the mailbox and stay out of the error.
-		return "", api.New(api.KindUsage, s.a.t("mail.no_folder", name, s.mb.prefix()))
+		return "", api.New(api.KindUsage, s.a.t("mail.no_folder", name))
 	}
 	return "", api.New(api.KindUsage, s.a.t("mail.ambiguous_folder", name, len(hits)))
 }

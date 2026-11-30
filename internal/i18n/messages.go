@@ -561,8 +561,8 @@ var catalog = map[string]map[string]string{
 	},
 	"mail.no_attachments": {EN: "no attachments", DE: "keine Anhänge"},
 	"mail.no_folder": {
-		EN: "there is no top-level folder named %q; use inbox, sent, drafts, archive, deleted or junk, or list the folders with `m365 api GET %s/mailFolders --query '$select=displayName'`",
-		DE: "es gibt keinen Ordner der obersten Ebene namens %q; nimm inbox, sent, drafts, archive, deleted oder junk, oder liste die Ordner mit `m365 api GET %s/mailFolders --query '$select=displayName'` auf",
+		EN: "there is no top-level folder named %q; use inbox, sent, drafts, archive, deleted or junk, or list the folders with `m365 api GET /me/mailFolders` (their names are in displayName; for a shared mailbox use /users/<address>/mailFolders)",
+		DE: "es gibt keinen Ordner der obersten Ebene namens %q; nimm inbox, sent, drafts, archive, deleted oder junk, oder liste die Ordner mit `m365 api GET /me/mailFolders` auf (die Namen stehen in displayName; für ein freigegebenes Postfach /users/<address>/mailFolders)",
 	},
 	"mail.no_subject": {EN: "(no subject)", DE: "(ohne Betreff)"},
 	"mail.no_such_attachment": {
