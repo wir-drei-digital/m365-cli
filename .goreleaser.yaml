@@ -1,0 +1,45 @@
+version: 2
+project_name: m365
+
+builds:
+  - id: m365
+    main: ./cmd/m365
+    binary: m365
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    ignore:
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w
+      - -X github.com/wir-drei-digital/m365-cli/internal/cli.Version={{ .Version }}
+      - -X github.com/wir-drei-digital/m365-cli/internal/config.DefaultClientID={{ envOrDefault "M365_DEFAULT_CLIENT_ID" "" }}
+
+  # For sandboxes behind a credential-injecting proxy: no MSAL, no token
+  # store, always proxy mode.
+  - id: m365-proxyonly
+    main: ./cmd/m365
+    binary: m365
+    tags: [proxyonly]
+    env: [CGO_ENABLED=0]
+    goos: [linux]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w
+      - -X github.com/wir-drei-digital/m365-cli/internal/cli.Version={{ .Version }}
+
+archives:
+  - id: m365
+    ids: [m365]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+  - id: m365-proxyonly
+    ids: [m365-proxyonly]
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}-proxyonly_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
