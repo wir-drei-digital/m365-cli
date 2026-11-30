@@ -151,8 +151,8 @@ func Parse(s string, now time.Time, loc *time.Location) (Result, error) {
 	toks := strings.Fields(in)
 	// A time alone means today.
 	if h, m, ok := parseTime(toks); ok {
-		d := midnight(now.In(loc))
-		return Result{Time: d.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute), HasTime: true}, nil
+		y, mo, d := now.In(loc).Date()
+		return Result{Time: time.Date(y, mo, d, h, m, 0, 0, loc), HasTime: true}, nil
 	}
 	day, used, ok := parseDay(toks, now, loc)
 	if !ok {

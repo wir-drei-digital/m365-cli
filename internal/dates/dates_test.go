@@ -67,3 +67,33 @@ func TestParse(t *testing.T) {
 		}
 	}
 }
+
+// On the days the clocks change, "14:00" is 14:00 on the wall clock, not
+// midnight plus 14 hours.
+func TestParseDST(t *testing.T) {
+	loc, _ := time.LoadLocation("Europe/Zurich")
+	cases := []struct {
+		now     time.Time
+		in      string
+		h, m    int
+		day     int
+		comment string
+	}{
+		{time.Date(2027, 3, 28, 9, 0, 0, 0, loc), "14:00", 14, 0, 28, "spring forward, time only"},
+		{time.Date(2027, 3, 28, 9, 0, 0, 0, loc), "today 14:00", 14, 0, 28, "spring forward, day and time"},
+		{time.Date(2027, 3, 27, 9, 0, 0, 0, loc), "tomorrow 14:00", 14, 0, 28, "spring forward, tomorrow"},
+		{time.Date(2026, 10, 25, 9, 0, 0, 0, loc), "14:00", 14, 0, 25, "fall back, time only"},
+		{time.Date(2026, 10, 25, 9, 0, 0, 0, loc), "heute 8 uhr", 8, 0, 25, "fall back, German"},
+		{time.Date(2026, 10, 24, 9, 0, 0, 0, loc), "morgen 23:30", 23, 30, 25, "fall back, late"},
+	}
+	for _, tc := range cases {
+		got, err := Parse(tc.in, tc.now, loc)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.comment, err)
+		}
+		g := got.Time.In(loc)
+		if g.Hour() != tc.h || g.Minute() != tc.m || g.Day() != tc.day {
+			t.Errorf("%s: %q = %v", tc.comment, tc.in, g)
+		}
+	}
+}
