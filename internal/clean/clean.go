@@ -47,7 +47,7 @@ func Text(s string) string {
 // invisible removes fill characters that render as nothing and turns
 // non-breaking and figure spaces into plain spaces. The two joiners carry
 // meaning in some places and stay there: U+200D between emoji (family and
-// profession sequences), U+200C inside words (Persian, Indic scripts).
+// profession sequences), U+200C between letters (Persian, Indic scripts).
 var invisible = joinerAware{strings.NewReplacer(
 	"\u200b", "", "\u2060", "", "\ufeff", "",
 	"\u034f", "", "\u00ad", "",
@@ -68,8 +68,10 @@ func (j joinerAware) Replace(s string) string {
 	}
 	// Joiners first, so a non-joiner is judged by what stays next to it.
 	rs := keepIf([]rune(s), zwj, func(rs []rune, i int) bool { return emojiBefore(rs, i) && emojiAt(rs, i+1) })
+	// A non-joiner stays only between two letters (or combining marks);
+	// another non-joiner never counts as a neighbour, so runs go.
 	rs = keepIf(rs, zwnj, func(rs []rune, i int) bool {
-		return i > 0 && i+1 < len(rs) && !unicode.IsSpace(rs[i-1]) && !unicode.IsSpace(rs[i+1])
+		return i > 0 && i+1 < len(rs) && wordRune(rs[i-1]) && wordRune(rs[i+1])
 	})
 	return string(rs)
 }
@@ -84,6 +86,8 @@ func keepIf(rs []rune, c rune, keep func(rs []rune, i int) bool) []rune {
 	}
 	return out
 }
+
+func wordRune(r rune) bool { return unicode.IsLetter(r) || unicode.In(r, unicode.Mn, unicode.Mc) }
 
 // emojiModifier reports variation selectors and skin tones, which sit
 // between an emoji and a following joiner.
