@@ -38,7 +38,8 @@ yourself: `m365 auth login` and `m365 init` need a human.
   prepare, and let the human send.
 - If sending is disabled for the account (`policy.send` false), you get kind `refused` even with
   `--force`. Do not look for a way around it; tell the user.
-- In `m365 api`, an unknown mutation counts as `send` and `DELETE` always needs `--force`.
+- In `m365 api`, an unknown mutation counts as `send` and `DELETE` always needs `--force`. Paths
+  with `#`, backslashes, `%2F`/`%5C` or `.`/`..` segments are refused (`usage`).
 - Do not add your own retry loop: the CLI already waits on throttling.
 
 **Branch on `kind`, not on the message text** (the wording can change):
@@ -51,7 +52,7 @@ yourself: `m365 auth login` and `m365 init` need a human.
 | `not_found`        | Wrong id or ref, or no access to that shared mailbox yet.               |
 | `conflict`         | The item changed. Read it again before changing it.                     |
 | `validation`       | The request was wrong. Fix it before trying again.                      |
-| `rate_limited`     | Wait until the time the message names, then try once more.              |
+| `rate_limited`     | Wait until the time the message names, then try once more. The wait applies to this account and mailbox only. |
 | `server`           | Microsoft had a problem. Try once more later.                           |
 | `transport`        | Network problem; safe to retry once.                                    |
 | `outcome_unknown`  | A write may have happened. Check the state before repeating it (for sending: look in Sent Items). |

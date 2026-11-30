@@ -15,26 +15,37 @@ use and lets it expire after 90 days without use. Anyone who copies the cache an
 storage, its key, can act as you within those scopes until the token is revoked.
 
 The guardrails (`--force`, `policy.send`, read-only mode, proxy mode) protect against an agent
-making a mistake. They are not a defence against someone who already has your token cache.
+making a mistake. They are not a defence against someone who already has your token cache, and
+not a boundary against an agent with shell access as your user: the `M365_*` variables can be set
+(or unset) by anything that runs the binary, and the cache file and your keychain are readable by
+any process running as you. To confine an agent, run it in a sandbox with the `m365-proxyonly`
+build and let a proxy outside the sandbox hold the credential and enforce the policy.
 
 ## Where it lives
 
 - **`keychain` storage** (default where available): a random 256-bit key in the OS keychain
   (macOS Keychain, Windows Credential Manager, Secret Service on Linux); the token cache
   AES-GCM-encrypted with that key in a `0600` file under the config directory (`tokens/`). The
-  encrypted file alone is useless.
+  encrypted file alone is useless. With `storage: auto`, a keychain that refuses writes (locked,
+  for example over SSH) makes the CLI fall back to `file` storage and say so.
 - **`file` storage**: the token cache as a plain `0600` file in a `0700` directory. Use it only on
   hosts without a keychain, and protect the host like the credential it holds.
+
+On Windows file modes do not apply; the files are protected by the ACLs of your user profile.
 - **Proxy mode** and the `m365-proxyonly` build hold no token at all: a trusted proxy adds it.
 
 The config file holds no secrets: the tenant ID and the home account ID are identifiers. `auth
-status` reads neither the keychain nor the network. Logs and error messages never contain tokens
+status` reads neither the keychain nor the network. Its `refresh_expires_at` is an estimate (last
+token use plus 90 days), not a value Microsoft reports; the sign-in can end earlier, for example
+when it is revoked. Logs and error messages never contain tokens
 or mail content; `--verbose` redacts bearer tokens, JWTs and email addresses.
 
 The token is only sent to `https://graph.microsoft.com`, and sign-in only talks to
-`https://login.microsoftonline.com`. Other hosts need `M365_ALLOW_CUSTOM_BASE=1`, plain `http` is
-refused except on loopback, and redirects are never followed, so a redirect cannot carry the
-token elsewhere.
+`https://login.microsoftonline.com`. Another Graph host needs `M365_ALLOW_CUSTOM_BASE=1`; another
+sign-in host is accepted only on loopback, for tests, so nobody can point the tool at their own
+login page. Plain `http` is refused except on loopback, and redirects are never followed, so a
+redirect cannot carry the token elsewhere. Removing an account (`config unset account.<name>`) or
+changing its `login` also removes its tokens.
 
 ## How to revoke
 

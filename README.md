@@ -80,18 +80,27 @@ Changing the configuration so that it needs more (enabling sending, adding a sha
 makes `auth status` list the missing scopes under `missing`, and Graph commands answer kind
 `auth` until you run `m365 auth login` again.
 
+`auth status` also reports `expires_at` (the current access token) and `refresh_expires_at`. The
+latter is an estimate, last token use plus 90 days; Microsoft does not report it, and a revoked
+sign-in ends earlier.
+
 **Where the tokens live.** `storage: keychain` keeps a random 256-bit key in the OS keychain
 (macOS Keychain, Windows Credential Manager, Secret Service on Linux) and the MSAL token cache
 AES-GCM-encrypted in a `0600` file. `storage: file` keeps the cache as a plain `0600` file in a
 `0700` directory, for hosts without a keychain. `storage: auto` (default) picks the keychain when
-it is reachable. `auth status` names the location. `auth logout` removes the tokens from this
+it accepts a write; otherwise (for example a locked keychain over SSH) it uses a file and the
+sign-in says so on stderr. `auth status` names the location. On Windows the `0600`/`0700` modes do
+not apply; the files are protected by the ACLs of your user profile. `auth logout` removes the tokens from this
 machine. See [SECURITY.md](SECURITY.md) for what the token can do and how to revoke it.
 
 ## Configuration
 
 `m365 config path` prints the location: `<user config dir>/m365/config.json`, or `M365_CONFIG`.
-The file is written `0600` in a `0700` directory via temp file and rename. Token caches
-(`tokens/`) and state such as refs and remembered throttling (`state/`) live next to it.
+The file is written `0600` in a `0700` directory via temp file and rename (on Windows the
+profile's ACLs apply instead of modes). Token caches (`tokens/`) and state such as refs and
+remembered throttling (`state/`) live next to it. In proxy mode the config file is optional: in a
+sandbox without `HOME` or a config directory the CLI runs with an empty configuration, without
+throttle memory, and keeps refs in memory for the process only.
 
 ```json
 {
@@ -114,7 +123,10 @@ The file is written `0600` in a `0700` directory via temp file and rename. Token
 `m365 config set <key> <value>` and `m365 config unset <key>` take `default_account`, `timezone`,
 `lang`, and `account.<name>.` followed by `login`, `client_id`, `storage`, `policy.send`,
 `policy.read_only`, `policy.signoff` or `mailboxes.<alias>`. `config unset account.<name>` removes
-an account. `m365 accounts` lists the accounts and marks the default.
+an account together with its tokens. Setting a key of an account that does not exist creates it
+and prints `created account <name>` on stderr, so a typo is visible. Setting a different `login`
+on a signed-in account signs it out (its tokens are removed). `m365 accounts` lists the accounts
+and marks the default.
 
 Environment variables win over the file:
 
@@ -128,7 +140,7 @@ Environment variables win over the file:
 | `M365_LANG`               | `en` or `de` (then `lang`, then `LANG`)                        |
 | `M365_CLIENT_ID`          | app registration client ID                                     |
 | `M365_GRAPH_BASE_URL`     | other Graph root, only with `M365_ALLOW_CUSTOM_BASE=1`         |
-| `M365_AUTHORITY_HOST`     | other sign-in host (tests), only with `M365_ALLOW_CUSTOM_BASE=1` |
+| `M365_AUTHORITY_HOST`     | sign-in host for tests: loopback addresses only, and only with `M365_ALLOW_CUSTOM_BASE=1` |
 | `M365_LIVE=1`             | enables the live end-to-end test                               |
 
 ## Access modes
@@ -142,6 +154,9 @@ Environment variables win over the file:
 The `m365-proxyonly` build contains no sign-in and no token storage code at all and is always in
 proxy mode, so a misconfigured sandbox can never start a sign-in. Without `M365_URL` it fails with
 kind `auth`.
+
+`M365_URL` should be `https`, or plain `http` only on loopback or inside the sandbox's own
+network: over plain `http` mail content travels in clear text, even though no credential does.
 
 ## Usage
 
@@ -160,9 +175,11 @@ always redacted).
 
 Every request sends `Prefer: IdType="ImmutableId"`, so ids survive moves. Requests are retried
 on `429` and on `503` with `Retry-After` (at most 3 attempts, at most 60 seconds per wait, within
-a total budget); Ctrl-C cancels a wait. When the budget runs out, the end of the throttle is
-remembered and the next call before it fails fast. At most 2 requests per mailbox run at once.
-Network errors and server errors are retried for reads only; a write is never replayed.
+a total budget); Ctrl-C cancels a wait, a second Ctrl-C ends the process. When the budget runs
+out, the end of the throttle is remembered per account and mailbox, and the next call for that
+account and mailbox before it fails fast. At most 2 requests per mailbox run at once. Network
+errors and server errors are retried for reads only; a write that may have reached Microsoft is
+never replayed (`outcome_unknown`).
 
 ## Guardrails
 
@@ -176,10 +193,14 @@ Network errors and server errors are retried for reads only; a write is never re
   allows only `GET`.
 - **`api` is not a bypass.** Known paths inherit their class (paths under `/users/<address>/`
   count like `/me/`); unknown mutations count as `send`; `DELETE` always needs `--force`. Calendar
-  mutations through `api` count as `send`, since they may notify attendees.
+  mutations through `api` count as `send`, since they may notify attendees. The path is classified
+  exactly as it is sent: paths with `#`, backslashes, encoded slashes or backslashes (`%2F`,
+  `%5C`) or `.`/`..` segments are refused with kind `usage`.
 - **Credential confinement.** In local mode the token goes only to `https://graph.microsoft.com`
-  and sign-in only to `https://login.microsoftonline.com`. Another host needs
-  `M365_ALLOW_CUSTOM_BASE=1`; plain `http` is refused except on loopback. Redirects are never
+  and sign-in only to `https://login.microsoftonline.com`. Another Graph host needs
+  `M365_ALLOW_CUSTOM_BASE=1`; another sign-in host is accepted only on loopback (for tests), so
+  the tool can never show someone else's login page or device code. Plain `http` is refused
+  except on loopback, base URLs with a user name or password are refused, and redirects are never
   followed.
 
 Every refusal is kind `refused`, exit code 2, and nothing was sent.
