@@ -225,11 +225,8 @@ func (s *mailSession) resolveFolder(name string) (string, error) {
 		}
 		return hits[0].ID, nil
 	case 0:
-		names := []string{"inbox", "sent", "drafts", "archive", "deleted", "junk"}
-		for _, f := range list.Value {
-			names = append(names, f.Name)
-		}
-		return "", api.New(api.KindUsage, s.a.t("mail.no_folder", name, strings.Join(names, ", ")))
+		// Folder names come from the mailbox and stay out of the error.
+		return "", api.New(api.KindUsage, s.a.t("mail.no_folder", name, s.mb.prefix()))
 	}
 	return "", api.New(api.KindUsage, s.a.t("mail.ambiguous_folder", name, len(hits)))
 }

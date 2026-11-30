@@ -547,9 +547,9 @@ func (s *mailSession) saveAttachment(cmd *cobra.Command, id string, at attachmen
 	}
 	overwrite := flagBool(cmd, "overwrite")
 	if _, err := os.Lstat(target); err == nil && !overwrite {
-		return api.New(api.KindRefused, a.t("mail.file_exists", target))
+		return a.fileExists(at.N, target)
 	}
-	n, err := s.download(msgPath(id)+"/attachments/"+url.PathEscape(at.ID)+"/$value", target, overwrite)
+	n, err := s.download(msgPath(id)+"/attachments/"+url.PathEscape(at.ID)+"/$value", at.N, target, overwrite)
 	if err != nil {
 		return err
 	}
@@ -568,27 +568,46 @@ func (s *mailSession) saveAttachment(cmd *cobra.Command, id string, at attachmen
 // download streams a GET into a temp file next to target (so a broken or
 // oversized download leaves nothing behind), then puts it in place: without
 // overwrite only if target still does not exist, with overwrite by rename.
-func (s *mailSession) download(path, target string, overwrite bool) (int64, error) {
+func (s *mailSession) download(path string, num int, target string, overwrite bool) (int64, error) {
 	a := s.a
 	tmp, err := os.CreateTemp(filepath.Dir(target), ".m365-download-*")
 	if err != nil {
-		return 0, api.New(api.KindUsage, a.t("mail.write_failed", target, err.Error()))
+		return 0, a.writeFailed(num, target, err)
 	}
 	defer os.Remove(tmp.Name())
 	resp, err := s.c.Do(s.ctx, api.Request{Method: "GET", Path: s.mb.prefix() + path, Sink: tmp, MaxBody: maxAttachTotal})
 	if cerr := tmp.Close(); err == nil && cerr != nil {
-		return 0, api.New(api.KindUsage, a.t("mail.write_failed", target, cerr.Error()))
+		return 0, a.writeFailed(num, target, cerr)
 	}
 	if err != nil {
 		return 0, err
 	}
 	if err := placeFile(tmp.Name(), target, overwrite); err != nil {
 		if errors.Is(err, fs.ErrExist) {
-			return 0, api.New(api.KindRefused, a.t("mail.file_exists", target))
+			return 0, a.fileExists(num, target)
 		}
-		return 0, api.New(api.KindUsage, a.t("mail.write_failed", target, err.Error()))
+		return 0, a.writeFailed(num, target, err)
 	}
 	return resp.Written, nil
+}
+
+// fileExists and writeFailed name the target directory and the attachment
+// number only: the file name comes from the mail and stays out of errors.
+func (a *app) fileExists(num int, target string) error {
+	return api.New(api.KindRefused, a.t("mail.file_exists", num, filepath.Dir(target)))
+}
+
+func (a *app) writeFailed(num int, target string, err error) error {
+	// OS errors carry the path; keep only the reason.
+	var pe *fs.PathError
+	var le *os.LinkError
+	switch {
+	case errors.As(err, &pe):
+		err = pe.Err
+	case errors.As(err, &le):
+		err = le.Err
+	}
+	return api.New(api.KindUsage, a.t("mail.write_failed", num, filepath.Dir(target), err.Error()))
 }
 
 // placeFile moves the finished temp file to target. Without overwrite a

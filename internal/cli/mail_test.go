@@ -152,3 +152,20 @@ func TestSendFlagInCatalog(t *testing.T) {
 		t.Fatal(found)
 	}
 }
+
+// Errors around saving name the directory and the attachment number, never
+// the attachment's name from the mail, also when the OS error carries it.
+func TestSaveErrorsWithoutMailNames(t *testing.T) {
+	a := &app{lang: "en"}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "secret-name.pdf")
+	for _, err := range []error{
+		a.fileExists(3, target),
+		a.writeFailed(3, target, &os.PathError{Op: "open", Path: target, Err: os.ErrPermission}),
+	} {
+		msg := err.Error()
+		if strings.Contains(msg, "secret-name") || !strings.Contains(msg, "attachment 3") || !strings.Contains(msg, dir) {
+			t.Fatalf("%q", msg)
+		}
+	}
+}

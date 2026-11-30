@@ -504,8 +504,8 @@ var catalog = map[string]map[string]string{
 		DE: "Entwurf gespeichert: %s · an %s · %s",
 	},
 	"mail.file_exists": {
-		EN: "%s already exists; add --overwrite to replace it, or choose another --output",
-		DE: "%s existiert schon; ergänze --overwrite, um die Datei zu ersetzen, oder wähle ein anderes --output",
+		EN: "attachment %d: a file with its name already exists in %s; add --overwrite to replace it, or choose another --output",
+		DE: "Anhang %d: in %s gibt es schon eine Datei mit diesem Namen; ergänze --overwrite, um sie zu ersetzen, oder wähle ein anderes --output",
 	},
 	"mail.flagged":         {EN: "flagged", DE: "markiert"},
 	"mail.has_attachments": {EN: "attachments", DE: "Anhänge"},
@@ -561,8 +561,8 @@ var catalog = map[string]map[string]string{
 	},
 	"mail.no_attachments": {EN: "no attachments", DE: "keine Anhänge"},
 	"mail.no_folder": {
-		EN: "there is no folder %q; available: %s",
-		DE: "es gibt keinen Ordner %q; vorhanden: %s",
+		EN: "there is no top-level folder named %q; use inbox, sent, drafts, archive, deleted or junk, or list the folders with `m365 api GET %s/mailFolders --query '$select=displayName'`",
+		DE: "es gibt keinen Ordner der obersten Ebene namens %q; nimm inbox, sent, drafts, archive, deleted oder junk, oder liste die Ordner mit `m365 api GET %s/mailFolders --query '$select=displayName'` auf",
 	},
 	"mail.no_subject": {EN: "(no subject)", DE: "(ohne Betreff)"},
 	"mail.no_such_attachment": {
@@ -618,7 +618,7 @@ var catalog = map[string]map[string]string{
 	"mail.unnamed": {EN: "(no name)", DE: "(ohne Namen)"},
 	"mail.unread":  {EN: "unread", DE: "ungelesen"},
 	"mail.write_failed": {
-		EN: "cannot write %s: %s",
-		DE: "%s kann nicht geschrieben werden: %s",
+		EN: "attachment %d cannot be written to %s: %s",
+		DE: "Anhang %d kann nicht nach %s geschrieben werden: %s",
 	},
 }

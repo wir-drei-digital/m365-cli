@@ -53,7 +53,9 @@ changing its `login` also removes its tokens.
 ## Mail content and attachments
 
 Mail content goes to stdout only, never into error messages or the `--verbose` log; search words
-are not logged either. Attachment names come from the sender and are treated as hostile: they are
+are not logged either. That includes names taken from the mailbox: an error about an attachment
+names its number and the target directory, not its file name, and an unknown folder is reported
+without listing the mailbox's folder names. Attachment names come from the sender and are treated as hostile: they are
 reduced to a plain file name (no directories, `..`, control or direction-override characters,
 reserved Windows names or leading dots), written only directly into the target directory, `0600`,
 and never over an existing file without `--overwrite`. Nothing is opened or executed.

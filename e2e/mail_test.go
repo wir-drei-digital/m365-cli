@@ -143,8 +143,9 @@ func TestMailTriage(t *testing.T) {
 		t.Fatalf("%v", m["error"])
 	}
 	m = expectErr(t, e.run("mail", "list", "--folder", "Nowhere"), 2, "usage")
-	if !strings.Contains(m["error"].(string), "Projects") {
-		t.Fatalf("names the candidates: %v", m["error"])
+	// Folder names come from the mailbox: they stay out of error messages.
+	if msg := m["error"].(string); strings.Contains(msg, "Projects") || !strings.Contains(msg, "inbox") {
+		t.Fatalf("%v", msg)
 	}
 
 	// Refs are reused by read.
@@ -283,7 +284,10 @@ func TestMailAttachments(t *testing.T) {
 		t.Fatalf("content %q", raw)
 	}
 	m := expectErr(t, e.run("mail", "attachment", "work/2", "1", "--output", dir), 2, "refused")
-	if !strings.Contains(m["error"].(string), "--overwrite") {
+	// The attachment's name comes from the mail: the message names only
+	// the directory and the attachment number.
+	if msg := m["error"].(string); !strings.Contains(msg, "--overwrite") || strings.Contains(msg, "offer") ||
+		!strings.Contains(msg, "attachment 1") || !strings.Contains(msg, dir) {
 		t.Fatalf("%v", m["error"])
 	}
 	os.WriteFile(path, []byte("old"), 0o600)
