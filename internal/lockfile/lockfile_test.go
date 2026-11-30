@@ -92,3 +92,58 @@ func TestMutualExclusion(t *testing.T) {
 		t.Fatalf("max concurrent holders %d", maxHolders)
 	}
 }
+
+// Release only removes the lock while it is still ours.
+func TestReleaseOnlyOwnLock(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "x.lock")
+	release, _ := Acquire(context.Background(), p, time.Second, time.Minute, nil)
+	os.WriteFile(p, []byte("1 someone-else"), 0o600) // taken over meanwhile
+	release()
+	if b, err := os.ReadFile(p); err != nil || string(b) != "1 someone-else" {
+		t.Fatal("release removed someone else's lock")
+	}
+}
+
+// Many waiters on one stale lock: exactly one holder at a time.
+func TestConcurrentStaleTakeover(t *testing.T) {
+	for round := range 20 {
+		p := filepath.Join(t.TempDir(), "x.lock")
+		os.WriteFile(p, []byte("99999 dead"), 0o600)
+		old := time.Now().Add(-2 * time.Minute)
+		os.Chtimes(p, old, old)
+		var holders, maxHolders int32
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for range 8 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				release, err := Acquire(context.Background(), p, 10*time.Second, time.Minute, func(time.Duration) { time.Sleep(time.Millisecond) })
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				n := atomic.AddInt32(&holders, 1)
+				for {
+					m := atomic.LoadInt32(&maxHolders)
+					if n <= m || atomic.CompareAndSwapInt32(&maxHolders, m, n) {
+						break
+					}
+				}
+				time.Sleep(time.Millisecond)
+				atomic.AddInt32(&holders, -1)
+				release()
+			}()
+		}
+		close(start)
+		wg.Wait()
+		if maxHolders != 1 {
+			t.Fatalf("round %d: %d concurrent holders", round, maxHolders)
+		}
+		entries, _ := os.ReadDir(filepath.Dir(p))
+		if len(entries) != 0 {
+			t.Fatalf("round %d: left behind %v", round, entries)
+		}
+	}
+}

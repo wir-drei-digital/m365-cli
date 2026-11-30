@@ -20,7 +20,7 @@ import (
 type localAuth interface {
 	signIn(ctx context.Context, req signInRequest) (*signInResult, error)
 	tokenSource(name string, acct *config.Account) func(context.Context) (string, error)
-	saveCache(name string, acct *config.Account, cache []byte) error
+	saveCache(ctx context.Context, name string, acct *config.Account, cache []byte) error
 	purge(name string) error
 	describe(name string, acct *config.Account) (kind, location string, found bool)
 }

@@ -29,8 +29,10 @@ func (n noLocal) tokenSource(string, *config.Account) func(context.Context) (str
 	return func(context.Context) (string, error) { return "", n.refused() }
 }
 
-func (n noLocal) saveCache(string, *config.Account, []byte) error { return n.refused() }
-func (n noLocal) purge(string) error                              { return n.refused() }
+func (n noLocal) saveCache(context.Context, string, *config.Account, []byte) error {
+	return n.refused()
+}
+func (n noLocal) purge(string) error { return n.refused() }
 func (n noLocal) describe(string, *config.Account) (string, string, bool) {
 	return "", "", false
 }

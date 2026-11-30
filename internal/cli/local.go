@@ -63,8 +63,8 @@ func (l *local) signIn(ctx context.Context, req signInRequest) (*signInResult, e
 	}, nil
 }
 
-func (l *local) saveCache(name string, acct *config.Account, cache []byte) error {
-	release, err := lockfile.Acquire(context.Background(), l.lockPath(name), 90*time.Second, 60*time.Second, nil)
+func (l *local) saveCache(ctx context.Context, name string, acct *config.Account, cache []byte) error {
+	release, err := lockfile.Acquire(ctx, l.lockPath(name), 90*time.Second, 60*time.Second, nil)
 	if err != nil {
 		return api.New(api.KindTransport, l.a.t("auth.lock_busy"))
 	}

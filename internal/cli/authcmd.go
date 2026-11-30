@@ -93,7 +93,7 @@ func (a *app) login(ctx context.Context, name string, deviceCode bool) (*loginOu
 	}
 	acct.Tenant = res.TenantID
 	acct.HomeAccountID = res.HomeAccountID
-	if err := a.local.saveCache(name, acct, res.Cache); err != nil {
+	if err := a.local.saveCache(ctx, name, acct, res.Cache); err != nil {
 		return nil, err
 	}
 	if err := a.saveConfig(cfg); err != nil {
