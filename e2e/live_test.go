@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestLiveReadOnly runs against a real Microsoft 365 account and is skipped
@@ -52,6 +53,42 @@ func TestLiveReadOnly(t *testing.T) {
 	}
 	if me["id"] == "" || me["user_principal_name"] == "" {
 		t.Fatal("me: empty fields")
+	}
+
+	// Calendar: the week comes back with event refs and RFC 3339 times,
+	// and free/busy works for the signed-in user. Only counts are logged.
+	week, code := run("week", "--json")
+	if code != 0 && week["kind"] != "incomplete" {
+		t.Fatalf("week: exit %d, kind %v", code, week["kind"])
+	}
+	if code == 0 {
+		evs, _ := week["events"].([]any)
+		t.Logf("week: %d events", len(evs))
+		for _, raw := range evs {
+			ev, _ := raw.(map[string]any)
+			ref, _ := ev["ref"].(string)
+			start, _ := ev["start"].(string)
+			if !strings.Contains(ref, "/e") || ev["id"] == "" {
+				t.Fatal("week: an event without ref or id")
+			}
+			if _, err := time.Parse(time.RFC3339, start); err != nil {
+				t.Fatal("week: start is not RFC 3339")
+			}
+		}
+	}
+	if addr, _ := me["mail"].(string); addr != "" {
+		fb, code := run("freebusy", "--user", addr, "--from", "today", "--to", "+1", "--json")
+		if code != 0 {
+			t.Fatalf("freebusy: exit %d, kind %v", code, fb["kind"])
+		}
+		scheds, _ := fb["schedules"].([]any)
+		if len(scheds) != 1 {
+			t.Fatalf("freebusy: %d schedules", len(scheds))
+		}
+		s, _ := scheds[0].(map[string]any)
+		busy, _ := s["busy"].([]any)
+		_, failed := s["error"]
+		t.Logf("freebusy: %d busy blocks, error reported: %v", len(busy), failed)
 	}
 
 	// Mail: refs come back, and the newest message reads as text. Only

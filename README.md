@@ -5,9 +5,9 @@ and for people: one static binary for Linux, macOS and Windows, no runtime depen
 stdout carries the result and nothing else; every failure leaves one line of JSON on stderr with a
 stable `kind`.
 
-> **Status:** mail. This version has configuration, sign-in, the Graph client, the error
-> contract, the guardrails, `m365 me`, the raw `m365 api` escape hatch and the mail commands.
-> Calendar, contacts and people commands follow.
+> **Status:** feature complete for `v0.1.0`: configuration, sign-in, the Graph client, the error
+> contract, the guardrails, `m365 me`, the raw `m365 api` escape hatch, and the mail, calendar,
+> contacts and people commands.
 
 ## Install
 
@@ -142,6 +142,7 @@ Environment variables win over the file:
 | `M365_GRAPH_BASE_URL`     | other Graph root, only with `M365_ALLOW_CUSTOM_BASE=1`         |
 | `M365_AUTHORITY_HOST`     | sign-in host for tests: loopback addresses only, and only with `M365_ALLOW_CUSTOM_BASE=1` |
 | `M365_LIVE=1`             | enables the live end-to-end test                               |
+| `M365_TEST_NOW`           | test only: the date and time (RFC 3339) the calendar commands count from; honoured only with `M365_ALLOW_CUSTOM_BASE=1` |
 
 ## Access modes
 
@@ -237,10 +238,140 @@ An address that is not configured is a `usage` error. A Microsoft 365 group addr
 `forbidden` ("a group, not a shared mailbox"); a mailbox whose permissions are still propagating
 (up to 60 minutes) answers `not_found`.
 
+## Calendar
+
+```sh
+m365 today                                  # today and tomorrow, days without events too
+m365 week                                   # the next seven days from today
+m365 events --from monday --days 5          # --from, --to (the last day) or --days; at most 100 days
+m365 events review                          # words: 14 days back, 100 days in total, subject and location
+m365 events --calendar Team                 # a calendar by its name (default: the main calendar)
+m365 events --mailbox office                # a shared mailbox's calendar: office/e1, office/e2, ...
+```
+
+```
+work · Mon 30.11.2026 to Sun 06.12.2026
+
+today, Mon 30.11.2026
+  09:00-09:15  work/e1  Standup · series
+  14:00-15:30  work/e2  Review · Room 1 · tentative · online
+
+Wed 02.12.2026
+  all day until Thu 03.12.  work/e3  Offsite
+```
+
+Events are grouped by day; an event that covers several days shows on each of them, marked
+`continues` after its first (in `--json` it stays one entry). A series shows as its single
+occurrences (`series`), and an invitation shows your answer (`accepted`, `tentative`, `declined`,
+`not answered`). Words are matched on subject and location; without `--from` a search covers 14
+days back and 100 days in total, and it reads up to 1,000 events of the range before keeping
+`--top` of the hits. Events have their own
+refs, `<account>/e<n>` (`work/e3`), apart from message refs; every command that takes an event
+ref also takes a full event id. `--json` carries `ref`, `id`, `subject`, `start` and `end` (RFC
+3339 in the configured timezone; all-day events run from midnight to the midnight after the last
+day), `all_day`, `location`, `organizer`, `attendees` (`name`, `address`, `type`, `response`),
+`is_organizer`, `response`, `type` (`singleInstance`, `occurrence`, `exception`), `series_master_id`,
+`show_as`, `online_meeting_url`, `cancelled` and `etag`. A listing returns at most `--top` events
+(at most 50); when the range holds more, the partial list is printed and the command ends with
+kind `incomplete`: narrow the range.
+
+**Find a slot.**
+
+```sh
+m365 freebusy --user anna@example.com --user ben@example.com --from tomorrow --to tomorrow
+```
+
+```
+anna@example.com · working hours Mon,Tue,Wed,Thu,Fri 08:00-17:00
+  Tue 01.12. 08:00-09:00  free
+  Tue 01.12. 09:00-11:00  busy
+  Tue 01.12. 11:00-17:00  free
+```
+
+Busy blocks are merged (the strongest status wins); free times are shown within the working
+hours Microsoft reports, in that person's zone (the zone is named in the header when its offset
+differs from yours). Microsoft names these zones the Windows way (`W. Europe Standard Time`);
+the CLI maps them to IANA zones with CLDR's `windowsZones` table (generated into
+`internal/tz` by `tools/genwinzones`). A custom zone without a usable name falls back to the
+configured timezone. A day at `--to` counts until its end; `--interval` (minutes, default 30)
+is the resolution of `availability_view`. Up to 20 people, at most 100 days.
+
+**Create, change, delete.**
+
+```sh
+m365 event create Lunch with Anna --start "tomorrow 12:30" --duration 1h30m --location Cafe
+m365 event create Holiday --all-day --start 2026-12-24 --end 2026-12-26      # --end is the last day
+m365 event update work/e3 --start "friday 15:00"          # keeps the length; --end 16:00 is on the start's day
+m365 event update work/e3 --title "Dentist" --location "Main street 1"
+m365 event delete work/e3 --force
+m365 event respond work/e2 accept --comment "See you there" --force
+m365 event respond work/e2 tentative --no-notify          # only your calendar, nothing is sent
+```
+
+`decline` removes the event from your calendar (Outlook moves it to Deleted Items); with
+`--no-notify` the organizer is not told, and `--comment` is refused because it would reach no one.
+
+Times are in the configured timezone. Without `--end` or `--duration` an event lasts an hour
+(all day: one day). Creating reads the event back and prints its ref and times as stored.
+
+**Why attendees mean `--force`.** Exchange tells the people on an event about every change, so
+anything that involves them is class `send` and needs `--force` and `policy.send`:
+`event create --attendee …` (invitations), `event update` of an event that has attendees or with
+`--add-attendee`/`--remove-attendee` (updates, invitations, cancellations), `event delete` of a
+meeting you organize with attendees (cancellations) or of an invitation (counts as a decline), and
+`event respond` (the answer goes to the organizer) unless `--no-notify`. `event update` and
+`event delete` read the event first and decide the class from it before changing anything; a
+refusal changes nothing. Changing your own copy of someone else's invitation also counts as
+`send`: Exchange may not tell anyone, but the CLI cannot be sure, so it errs on the safe side.
+
+**Conflicts.** `event update` sends the event's etag (`If-Match`). If someone changed the event
+between the read and the write, the answer is kind `conflict` (HTTP 412) and nothing changed:
+
+```sh
+m365 event update work/e3 --title "Moved"
+# {"kind":"conflict","error":"someone changed the event since it was read; nothing was changed. …","status":412,…}
+m365 week                                   # read it again, then retry
+```
+
+`--etag <etag>` (from `--json`) changes the event only if it is still exactly as you saw it.
+
+Deletes are protected less: Microsoft ignores `If-Match` on `DELETE` (measured: a stale etag
+still deletes). `event delete` therefore reads the event once more right before deleting it and
+answers `conflict` (without an HTTP status) if the etag changed since the first read, or since
+the listing with `--etag`; if someone added attendees meanwhile, the fresh read makes it class
+`send`. This is best effort: a change in the moment between that read and the delete is not
+caught, and Microsoft deletes the changed event.
+
+**Series.** A ref from a listing is one occurrence; changing or deleting it affects only that
+occurrence. `--series` applies the change to the whole series; a series itself (given by its
+full id) needs `--series`.
+
+All calendar changes are refused in proxy mode. With `--mailbox` every command works on a shared
+mailbox's calendar (`Calendars.ReadWrite.Shared`).
+
+## Contacts and people
+
+```sh
+m365 contacts                               # your Outlook contacts, by name (20, --top up to 50)
+m365 contacts example ben                   # the first word: name starts with it; every word must match
+m365 people anna                            # people you work with, most relevant first
+```
+
+```
+  Anna Example · anna@example.com · Example AG
+```
+
+`contacts` asks Microsoft for contacts whose display name, given name or surname starts with the
+first word, then keeps those where every word appears in the name, an address or the company.
+`people` is the quick way to turn a name into an address for `--to` or `--attendee`. Both are
+read-only; names and addresses only ever appear on stdout, never in error messages. `--json`
+gives `contacts` (`name`, `emails`, `company`, `job_title`, `business_phones`, `mobile_phone`) or
+`people` (`name`, `emails`, `company`, `job_title`) and `more`.
+
 ## Usage
 
 ```sh
-m365 commands --json                       # the catalog: class, scopes, Graph path, flag_class, flag_scopes
+m365 commands --json                       # the catalog: class, scopes, Graph path, flag_class, flag_scopes, escalates_to
 m365 me --json
 m365 api GET /me/mailFolders               # raw Graph v1.0 request, guardrails apply
 m365 api GET /me/messages --query '$top=5' --query '$select=subject'
@@ -264,9 +395,12 @@ never replayed (`outcome_unknown`).
 
 - **Risk classes.** Every command and every known `api` path is `read`, `write`, `send` or
   `delete`. `send` means something leaves the mailbox: mail, invitations, cancellations, meeting
-  responses. A flag can raise the class of one call: `mail reply` and `mail forward` are
-  `write`, with `--send` they are `send` and need `Mail.Send` (the catalog lists this under
-  `flag_class` and `flag_scopes`).
+  responses. A flag can change the class of one call: `mail reply` and `mail forward` are
+  `write`, with `--send` they are `send` and need `Mail.Send`; `event create --attendee` is
+  `send`; `event respond --no-notify` is `write` (the catalog lists this under `flag_class` and
+  `flag_scopes`). `event update` and `event delete` also become `send` when the event they touch
+  involves other people; that is decided after reading the event and before changing it, and the
+  catalog says so with `escalates_to: "send"`.
 - **`--force`** is required for `send` and `delete`. It is checked before any network I/O and
   cannot be set through the environment, so the decision stays visible in an agent's transcript.
 - **`policy.send`** (per account, default `false`) refuses `send` even with `--force`.
@@ -304,7 +438,7 @@ device code) on stderr before that line. Branch on `kind`:
 | `consent_required` | admin consent missing; the message names `auth consent-url`                   |
 | `forbidden`        | 403; also "this is a Microsoft 365 group, not a shared mailbox"               |
 | `not_found`        | 404/410; under `/users/<mailbox>/` also "no access, or permissions still propagating" |
-| `conflict`         | 412: the item changed since it was read                                       |
+| `conflict`         | the item changed since it was read: 412 on `event update`; on `event delete` found by reading again (best effort) |
 | `validation`       | other 4xx; an unexpected 3xx (names the `Location`)                           |
 | `rate_limited`     | 429 after the retry budget, or a remembered throttle still running            |
 | `server`           | 5xx                                                                           |
@@ -355,4 +489,7 @@ scan in CI enforce it. Use invented values such as `00000000-0000-0000-0000-0000
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The binary contains the Windows time zone table of Unicode CLDR
+(release-47, `windowsZones.xml`) under the Unicode License v3; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LICENSES/Unicode-3.0.txt](LICENSES/Unicode-3.0.txt).
+Release archives include both files next to `LICENSE`.

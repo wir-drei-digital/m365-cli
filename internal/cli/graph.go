@@ -91,6 +91,9 @@ func (a *app) refsIndex() *refs.Index {
 
 // graphClient builds the Graph client for a target.
 func (a *app) graphClient(cmd *cobra.Command, t target) (*api.Client, error) {
+	if a.res.TimezoneErr != nil {
+		return nil, a.configErr(a.res.TimezoneErr)
+	}
 	c := &api.Client{
 		Lang:      a.lang,
 		Timezone:  a.res.Timezone,

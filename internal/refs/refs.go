@@ -1,8 +1,9 @@
 // Package refs maps short refs such as "work/12" to immutable Graph ids.
 //
-// Listings show messages and events as <account|mailbox>/<n>. A small index
-// per account or mailbox in the state directory remembers which id each
-// number stands for. Full ids are accepted wherever a ref is.
+// Listings show messages as <account|mailbox>/<n> and events as
+// <account|mailbox>/e<n>. A small index per account or mailbox, and per kind,
+// in the state directory remembers which id each number stands for. Full ids
+// are accepted wherever a ref is.
 package refs
 
 import (
@@ -27,31 +28,40 @@ const MaxEntries = 2000
 // ErrUnknownRef means a ref looked like <name>/<n> but is not in the index.
 var ErrUnknownRef = errors.New("unknown ref")
 
-var refRe = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]{0,63})/([1-9][0-9]{0,8})$`)
+// Kinds of refs. Messages have no prefix (work/12), events carry an "e"
+// (work/e3), so a message ref can never be taken for an event or the other
+// way round.
+const (
+	KindMessage = ""
+	KindEvent   = "e"
+)
 
-// Parse splits a ref into name and number. ok is false for anything that is
-// not a ref (for example a full id).
-func Parse(s string) (name string, n int, ok bool) {
+var refRe = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]{0,63})/(e?)([1-9][0-9]{0,8})$`)
+
+// Parse splits a ref into name, kind and number. ok is false for anything
+// that is not a ref (for example a full id).
+func Parse(s string) (name, kind string, n int, ok bool) {
 	m := refRe.FindStringSubmatch(s)
 	if m == nil {
-		return "", 0, false
+		return "", "", 0, false
 	}
-	n, err := strconv.Atoi(m[2])
+	n, err := strconv.Atoi(m[3])
 	if err != nil {
-		return "", 0, false
+		return "", "", 0, false
 	}
-	return m[1], n, true
+	return m[1], m[2], n, true
 }
 
 // Format builds a ref.
-func Format(name string, n int) string { return name + "/" + strconv.Itoa(n) }
+func Format(name, kind string, n int) string { return name + "/" + kind + strconv.Itoa(n) }
 
 // Namespace is the account, or a shared mailbox of an account, that a ref
-// belongs to. Accounts and mailbox aliases live in separate index files
-// (<account>.json and <account>~<mailbox>.json), so an alias can never read
-// or overwrite an account's refs.
+// belongs to, and the kind of item. Accounts and mailbox aliases live in
+// separate index files (<account>.json and <account>~<mailbox>.json), so an
+// alias can never read or overwrite an account's refs; events have their own
+// files (<account>+events.json), since "+" cannot appear in a name.
 type Namespace struct {
-	Account, Mailbox string
+	Account, Mailbox, Kind string
 }
 
 // Name is how refs of this namespace are shown: the mailbox alias, else the
@@ -64,14 +74,19 @@ func (n Namespace) Name() string {
 }
 
 func (n Namespace) file() string {
+	f := n.Account
 	if n.Mailbox != "" {
-		return n.Account + "~" + n.Mailbox
+		f += "~" + n.Mailbox
 	}
-	return n.Account
+	if n.Kind == KindEvent {
+		f += "+events"
+	}
+	return f
 }
 
 func (n Namespace) valid() bool {
-	return config.ValidName(n.Account) && (n.Mailbox == "" || config.ValidName(n.Mailbox))
+	return config.ValidName(n.Account) && (n.Mailbox == "" || config.ValidName(n.Mailbox)) &&
+		(n.Kind == KindMessage || n.Kind == KindEvent)
 }
 
 // Index stores the refs below Dir. With Dir "" (proxy mode without a config
@@ -154,7 +169,7 @@ func (x *Index) Assign(ctx context.Context, ns Namespace, ids []string) ([]strin
 			f.IDs[strconv.Itoa(n)] = id
 			byID[id] = n
 		}
-		out[i] = Format(ns.Name(), n)
+		out[i] = Format(ns.Name(), ns.Kind, n)
 	}
 	if len(f.IDs) > MaxEntries {
 		nums := make([]int, 0, len(f.IDs))
@@ -184,16 +199,16 @@ func (x *Index) Assign(ctx context.Context, ns Namespace, ids []string) ([]strin
 	return out, nil
 }
 
-// Resolve turns a ref into its namespace and id, for the given account: a
-// ref named like the account is the account's own, any other name is one of
-// its shared mailboxes. Anything that is not a ref is taken as a full id and
-// returned with an empty namespace.
+// Resolve turns a ref into its namespace (including its kind) and id, for
+// the given account: a ref named like the account is the account's own, any
+// other name is one of its shared mailboxes. Anything that is not a ref is
+// taken as a full id and returned with an empty namespace.
 func (x *Index) Resolve(s, account string) (ns Namespace, id string, err error) {
-	name, n, ok := Parse(s)
+	name, kind, n, ok := Parse(s)
 	if !ok {
 		return Namespace{}, s, nil
 	}
-	ns = Namespace{Account: account}
+	ns = Namespace{Account: account, Kind: kind}
 	if name != account {
 		ns.Mailbox = name
 	}

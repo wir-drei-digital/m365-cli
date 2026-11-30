@@ -38,7 +38,11 @@ type Spec struct {
 	// FlagScopes names the extra scopes such a flag needs, e.g.
 	// {"--send": ["Mail.Send"]}.
 	FlagScopes map[string][]string `json:"flag_scopes,omitempty"`
-	Summary    string              `json:"summary"`
+	// EscalatesTo is the class a call can get at run time from the item it
+	// touches, decided after reading it and before changing it: event
+	// update and delete become send when other people are on the event.
+	EscalatesTo string `json:"escalates_to,omitempty"`
+	Summary     string `json:"summary"`
 }
 
 var (
@@ -46,6 +50,7 @@ var (
 	mailSendScopes = []string{config.ScopeMailReadWrite, config.ScopeMailSend}
 	sendFlag       = map[string]string{"--send": ClassSend}
 	sendFlagScopes = map[string][]string{"--send": {config.ScopeMailSend}}
+	calScopes      = []string{config.ScopeCalendarsReadWrite}
 )
 
 // registry lists every command, in catalog order.
@@ -60,6 +65,13 @@ var registry = []Spec{
 	{Command: "config path", Class: ClassNone, Scopes: []string{}, Summary: "Print the config file path"},
 	{Command: "config set", Class: ClassNone, Scopes: []string{}, Summary: "Set a config value"},
 	{Command: "config unset", Class: ClassNone, Scopes: []string{}, Summary: "Remove a config value"},
+	{Command: "contacts", Class: ClassRead, Method: http.MethodGet, Path: "/me/contacts", Scopes: []string{config.ScopeContactsRead}, Summary: "List or find your Outlook contacts"},
+	{Command: "event create", Class: ClassWrite, Method: http.MethodPost, Path: "/me/events", Scopes: calScopes, LeavesMailbox: true, FlagClass: map[string]string{"--attendee": ClassSend}, Summary: "Create an event (--attendee sends invitations)"},
+	{Command: "event delete", Class: ClassDelete, Method: http.MethodDelete, Path: "/me/events/{id}", Scopes: calScopes, LeavesMailbox: true, EscalatesTo: ClassSend, Summary: "Delete an event; send class when that cancels a meeting or declines an invitation"},
+	{Command: "event respond", Class: ClassSend, Method: http.MethodPost, Path: "/me/events/{id}/accept", Scopes: calScopes, LeavesMailbox: true, FlagClass: map[string]string{"--no-notify": ClassWrite}, Summary: "Accept, decline or tentatively accept an invitation (--no-notify sends nothing)"},
+	{Command: "event update", Class: ClassWrite, Method: http.MethodPatch, Path: "/me/events/{id}", Scopes: calScopes, LeavesMailbox: true, FlagClass: map[string]string{"--add-attendee": ClassSend, "--remove-attendee": ClassSend}, EscalatesTo: ClassSend, Summary: "Change an event (If-Match); send class when the event has attendees"},
+	{Command: "events", Class: ClassRead, Method: http.MethodGet, Path: "/me/calendarView", Scopes: calScopes, Summary: "List events in a range of days, or find them by words"},
+	{Command: "freebusy", Class: ClassRead, Method: http.MethodPost, Path: "/me/calendar/getSchedule", Scopes: calScopes, Summary: "Busy and free times of people"},
 	{Command: "init", Class: ClassNone, Scopes: []string{}, Summary: "Interactive setup; needs a terminal"},
 	{Command: "mail attachment", Class: ClassRead, Method: http.MethodGet, Path: "/me/messages/{id}/attachments", Scopes: mailScopes, Summary: "List a message's attachments, or save one"},
 	{Command: "mail draft", Class: ClassWrite, Method: http.MethodPost, Path: "/me/messages", Scopes: mailScopes, Summary: "Save a new message as a draft"},
@@ -72,7 +84,10 @@ var registry = []Spec{
 	{Command: "mail search", Class: ClassRead, Method: http.MethodGet, Path: "/me/messages", Scopes: mailScopes, Summary: "Search messages, newest first"},
 	{Command: "mail send", Class: ClassSend, Method: http.MethodPost, Path: "/me/messages/{id}/send", Scopes: mailSendScopes, LeavesMailbox: true, Summary: "Send a saved draft, or write and send a new message"},
 	{Command: "me", Class: ClassRead, Method: http.MethodGet, Path: "/me", Scopes: []string{config.ScopeUserRead}, Summary: "Show the signed-in user"},
+	{Command: "people", Class: ClassRead, Method: http.MethodGet, Path: "/me/people", Scopes: []string{config.ScopePeopleRead}, Summary: "Find people you work with by name, with their addresses"},
+	{Command: "today", Class: ClassRead, Method: http.MethodGet, Path: "/me/calendarView", Scopes: calScopes, Summary: "Events today and tomorrow"},
 	{Command: "version", Class: ClassNone, Scopes: []string{}, Summary: "Print the version"},
+	{Command: "week", Class: ClassRead, Method: http.MethodGet, Path: "/me/calendarView", Scopes: calScopes, Summary: "Events of the next seven days"},
 }
 
 func lookupSpec(command string) Spec {

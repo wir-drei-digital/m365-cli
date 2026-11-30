@@ -97,3 +97,17 @@ func TestParseDST(t *testing.T) {
 		}
 	}
 }
+
+func TestTimeOnly(t *testing.T) {
+	for in, want := range map[string][2]int{"15:00": {15, 0}, " 9:30 ": {9, 30}, "14 uhr": {14, 0}, "8h": {8, 0}} {
+		h, m, ok := TimeOnly(in)
+		if !ok || h != want[0] || m != want[1] {
+			t.Errorf("TimeOnly(%q) = %d %d %v", in, h, m, ok)
+		}
+	}
+	for _, in := range []string{"", "tuesday 15:00", "2026-12-01", "25:00", "x"} {
+		if _, _, ok := TimeOnly(in); ok {
+			t.Errorf("TimeOnly(%q) should fail", in)
+		}
+	}
+}

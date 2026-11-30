@@ -257,6 +257,10 @@ var catalog = map[string]map[string]string{
 		EN: "storage must be auto, keychain or file, got %q",
 		DE: "storage muss auto, keychain oder file sein, erhalten: %q",
 	},
+	"config.bad_test_now": {
+		EN: "M365_TEST_NOW must be an RFC 3339 time such as 2026-11-30T08:00:00+01:00, got %q",
+		DE: "M365_TEST_NOW muss eine RFC-3339-Zeit wie 2026-11-30T08:00:00+01:00 sein, erhalten: %q",
+	},
 	"config.bad_timezone": {
 		EN: "unknown timezone %q (use an IANA name such as Europe/Zurich)",
 		DE: "unbekannte Zeitzone %q (verwende einen IANA-Namen wie Europe/Zurich)",
@@ -442,6 +446,207 @@ var catalog = map[string]map[string]string{
 		DE: "die Upload-URL von Graph zeigt auf %s, das ist kein Microsoft-Mailhost mit HTTPS; nichts wurde hochgeladen",
 	},
 
+	// contacts, people
+	"contacts.more": {
+		EN: "… only the first %d; more with --top (at most 50) or more words",
+		DE: "… nur die ersten %d; mehr mit --top (höchstens 50) oder mehr Wörtern",
+	},
+	"contacts.none": {EN: "no contacts", DE: "keine Kontakte"},
+	"people.none":   {EN: "no people found", DE: "keine Personen gefunden"},
+
+	// event: calendar
+	"event.all_day":       {EN: "all day", DE: "ganztägig"},
+	"event.all_day_until": {EN: "all day until %s", DE: "ganztägig bis %s"},
+	"event.all_day_no_duration": {
+		EN: "an all-day event takes --end (the last day), not --duration",
+		DE: "ein ganztägiger Termin nimmt --end (den letzten Tag), keine --duration",
+	},
+	"event.all_day_no_time": {
+		EN: "an all-day event takes days without a time, e.g. --start 2026-12-01",
+		DE: "ein ganztägiger Termin nimmt Tage ohne Uhrzeit, z. B. --start 2026-12-01",
+	},
+	"event.all_free": {EN: "free the whole time", DE: "die ganze Zeit frei"},
+	"event.ambiguous_calendar": {
+		EN: "calendar %q matches %d calendars; rename one in Outlook, or list them with `m365 api GET /me/calendars` and use the id with `m365 api`",
+		DE: "Kalender %q passt auf %d Kalender; benenne einen in Outlook um, oder liste sie mit `m365 api GET /me/calendars` auf und nimm die ID mit `m365 api`",
+	},
+	"event.answer_not_sent":    {EN: "no answer was sent", DE: "es wurde keine Antwort gesendet"},
+	"event.answer_sent":        {EN: "the organizer gets your answer", DE: "die organisierende Person erhält deine Antwort"},
+	"event.answered_accept":    {EN: "Accepted %s", DE: "%s zugesagt"},
+	"event.answered_decline":   {EN: "Declined %s", DE: "%s abgesagt"},
+	"event.answered_tentative": {EN: "Tentatively accepted %s", DE: "%s mit Vorbehalt zugesagt"},
+	"event.bad_answer": {
+		EN: "the answer must be accept, decline or tentative, got %q",
+		DE: "die Antwort muss accept, decline oder tentative sein, erhalten: %q",
+	},
+	"event.bad_duration": {
+		EN: "cannot read the duration %q (e.g. 1h, 90m, 1h30m, 1:30; at most 14 days)",
+		DE: "die Dauer %q ist unverständlich (z. B. 1h, 90m, 1h30m, 1:30; höchstens 14 Tage)",
+	},
+	"event.bad_id": {
+		EN: "this is not a valid event id",
+		DE: "das ist keine gültige Termin-ID",
+	},
+	"event.bad_interval": {
+		EN: "--interval is %d, it must be between %d and %d minutes",
+		DE: "--interval ist %d, es muss zwischen %d und %d Minuten liegen",
+	},
+	"event.bad_next_link": {
+		EN: "Microsoft returned an unreadable link to the next page",
+		DE: "Microsoft hat einen unlesbaren Link zur nächsten Seite geliefert",
+	},
+	"event.bad_range": {
+		EN: "the range has %d days; it must be between 1 and %d",
+		DE: "der Zeitraum hat %d Tage; er muss zwischen 1 und %d liegen",
+	},
+	"event.bad_times": {
+		EN: "Microsoft returned times for this event that cannot be read",
+		DE: "Microsoft hat für diesen Termin unlesbare Zeiten geliefert",
+	},
+	"event.bad_users": {
+		EN: "give between 1 and %[2]d --user addresses, got %[1]d",
+		DE: "gib zwischen 1 und %[2]d Adressen mit --user an, erhalten: %[1]d",
+	},
+	"event.cancelled": {EN: "cancelled", DE: "abgesagt"},
+	"event.comment_no_notify": {
+		EN: "--comment goes to the organizer, and --no-notify sends nothing; drop one of them",
+		DE: "--comment geht an die organisierende Person, und --no-notify sendet nichts; lass eines davon weg",
+	},
+	"event.continues": {EN: "continues", DE: "Fortsetzung"},
+	"event.conflict": {
+		EN: "someone changed the event since it was read; nothing was changed. List it again (`m365 events`) and retry",
+		DE: "jemand hat den Termin seit dem Lesen geändert; nichts wurde geändert. Liste ihn neu auf (`m365 events`) und versuche es nochmals",
+	},
+	"event.created": {EN: "Event created: %s · %s · %s", DE: "Termin eingetragen: %s · %s · %s"},
+	"event.deleted": {EN: "Deleted %s", DE: "%s gelöscht"},
+	"event.deleted_notified": {
+		EN: "Exchange notifies the other people on the event.",
+		DE: "Exchange benachrichtigt die anderen Personen auf dem Termin.",
+	},
+	"event.end_and_duration": {
+		EN: "give either --end or --duration, not both",
+		DE: "gib entweder --end oder --duration an, nicht beides",
+	},
+	"event.end_before_start": {
+		EN: "the end must be after the start",
+		DE: "das Ende muss nach dem Beginn liegen",
+	},
+	"event.end_needs_time": {
+		EN: "--end needs a time, e.g. 15:00 or \"wednesday 10:00\"",
+		DE: "--end braucht eine Uhrzeit, z. B. 15:00 oder \"mittwoch 10:00\"",
+	},
+	"event.freebusy_head": {EN: "Free/busy from %s to %s", DE: "Frei/gebucht vom %s bis %s"},
+	"event.incomplete": {
+		EN: "the range holds more than %d events and the list above is partial; narrow the range (--from, --to, --days)",
+		DE: "der Zeitraum hat mehr als %d Termine und die Liste oben ist unvollständig; grenze den Zeitraum ein (--from, --to, --days)",
+	},
+	"event.incomplete_hits": {
+		EN: "more than %d events match and the list above is partial; add words, narrow the range or raise --top (at most 50)",
+		DE: "mehr als %d Termine passen und die Liste oben ist unvollständig; ergänze Wörter, grenze den Zeitraum ein oder erhöhe --top (höchstens 50)",
+	},
+	"event.incomplete_search": {
+		EN: "the range holds more than %d events, only those were searched and the list above may miss some; narrow the range (--from, --to, --days)",
+		DE: "der Zeitraum hat mehr als %d Termine, nur diese wurden durchsucht und in der Liste oben können welche fehlen; grenze den Zeitraum ein (--from, --to, --days)",
+	},
+	"event.is_series": {
+		EN: "this is a whole series; add --series to change or delete all of it, or use the ref of one occurrence from `m365 events`",
+		DE: "das ist eine ganze Serie; ergänze --series, um sie ganz zu ändern oder zu löschen, oder nimm die Ref eines einzelnen Termins aus `m365 events`",
+	},
+	"event.label_attendees": {EN: "Attendees", DE: "Teilnehmende"},
+	"event.label_location":  {EN: "Location", DE: "Ort"},
+	"event.label_online":    {EN: "Online meeting", DE: "Onlinebesprechung"},
+	"event.list_hint": {
+		EN: "Change: m365 event update <ref> --title \"…\". Answer an invitation: m365 event respond <ref> accept",
+		DE: "Ändern: m365 event update <ref> --title \"…\". Einladung beantworten: m365 event respond <ref> accept",
+	},
+	"event.message_ref": {
+		EN: "%s is a message ref; event commands take event refs such as work/e3 from `m365 events`",
+		DE: "%s ist eine Mail-Ref; Terminbefehle nehmen Termin-Refs wie work/e3 aus `m365 events`",
+	},
+	"event.more": {
+		EN: "… more events in this range; narrow it",
+		DE: "… weitere Termine in diesem Zeitraum; grenze ihn ein",
+	},
+	"event.need_from_to": {
+		EN: "give --from and --to, e.g. --from monday --to friday",
+		DE: "gib --from und --to an, z. B. --from montag --to freitag",
+	},
+	"event.need_start": {
+		EN: "--start is missing, e.g. --start \"tuesday 14:00\"",
+		DE: "--start fehlt, z. B. --start \"dienstag 14:00\"",
+	},
+	"event.need_title": {
+		EN: "the title is missing: m365 event create <title> --start …",
+		DE: "der Titel fehlt: m365 event create <titel> --start …",
+	},
+	"event.no_calendar": {
+		EN: "there is no calendar named %q; list the calendars with `m365 api GET /me/calendars` (their names are in name; for a shared mailbox use /users/<address>/calendars)",
+		DE: "es gibt keinen Kalender namens %q; liste die Kalender mit `m365 api GET /me/calendars` auf (die Namen stehen in name; für ein freigegebenes Postfach /users/<address>/calendars)",
+	},
+	"event.no_etag": {
+		EN: "Microsoft returned the event without an etag, so the change cannot be made safely; nothing was changed",
+		DE: "Microsoft hat den Termin ohne Etag geliefert, darum lässt sich die Änderung nicht sicher machen; nichts wurde geändert",
+	},
+	"event.no_schedule": {EN: "no information: %s", DE: "keine Angaben: %s"},
+	"event.none":        {EN: "no events", DE: "keine Termine"},
+	"event.none_day":    {EN: "no events", DE: "keine Termine"},
+	"event.not_attendee": {
+		EN: "%d of the --remove-attendee addresses is not on the event; nothing was changed",
+		DE: "%d der Adressen bei --remove-attendee steht nicht auf dem Termin; nichts wurde geändert",
+	},
+	"event.not_series": {
+		EN: "--series applies to events of a series, and this one is single",
+		DE: "--series gilt für Termine einer Serie, und dieser ist ein Einzeltermin",
+	},
+	"event.nothing_to_change": {
+		EN: "nothing to change: give --title, --start, --end, --duration, --location, --body, --add-attendee or --remove-attendee",
+		DE: "nichts zu ändern: gib --title, --start, --end, --duration, --location, --body, --add-attendee oder --remove-attendee an",
+	},
+	"event.online": {EN: "online", DE: "online"},
+	"event.outcome_unknown": {
+		EN: "the change may or may not have reached the calendar (and the people on it); look with `m365 events` before trying again",
+		DE: "unklar, ob die Änderung im Kalender (und bei den Beteiligten) angekommen ist; schau mit `m365 events` nach, bevor du es nochmals versuchst",
+	},
+	"event.r_accepted":  {EN: "accepted", DE: "zugesagt"},
+	"event.r_declined":  {EN: "declined", DE: "abgesagt"},
+	"event.r_open":      {EN: "not answered", DE: "nicht beantwortet"},
+	"event.r_tentative": {EN: "tentative", DE: "mit Vorbehalt"},
+	"event.range":       {EN: "%s to %s", DE: "%s bis %s"},
+	"event.readback_failed": {
+		EN: "the event was created as %s, but reading it back failed: %s",
+		DE: "der Termin wurde als %s eingetragen, aber das Zurücklesen ist fehlgeschlagen: %s",
+	},
+	"event.s_busy":        {EN: "busy", DE: "gebucht"},
+	"event.s_elsewhere":   {EN: "working elsewhere", DE: "anderswo tätig"},
+	"event.s_free":        {EN: "free", DE: "frei"},
+	"event.s_oof":         {EN: "out of office", DE: "abwesend"},
+	"event.s_tentative":   {EN: "tentative", DE: "mit Vorbehalt"},
+	"event.series":        {EN: "series", DE: "Serie"},
+	"event.span_all_day":  {EN: "%s, all day", DE: "%s, ganztägig"},
+	"event.span_all_days": {EN: "%s to %s, all day", DE: "%s bis %s, ganztägig"},
+	"event.start_needs_time": {
+		EN: "--start needs a time, e.g. \"tuesday 14:00\"; or add --all-day",
+		DE: "--start braucht eine Uhrzeit, z. B. \"dienstag 14:00\"; oder ergänze --all-day",
+	},
+	"event.to_and_days": {
+		EN: "give either --to or --days, not both",
+		DE: "gib entweder --to oder --days an, nicht beides",
+	},
+	"event.today":    {EN: "today, %s", DE: "heute, %s"},
+	"event.tomorrow": {EN: "tomorrow, %s", DE: "morgen, %s"},
+	"event.too_long": {
+		EN: "an event can last at most 14 days; for longer use --all-day",
+		DE: "ein Termin dauert höchstens 14 Tage; für längere nimm --all-day",
+	},
+	"event.unknown_ref": {
+		EN: "unknown ref %s; list the events again (`m365 events`) or use the full id",
+		DE: "unbekannte Ref %s; liste die Termine neu auf (`m365 events`) oder nimm die volle ID",
+	},
+	"event.updated":        {EN: "Event updated: %s · %s · %s", DE: "Termin geändert: %s · %s · %s"},
+	"event.what_attendees": {EN: "%s of an event with attendees", DE: "%s eines Termins mit Teilnehmenden"},
+	"event.what_notifies":  {EN: "%s, which notifies the other people on the event,", DE: "%s, das die anderen Personen auf dem Termin benachrichtigt,"},
+	"event.working_hours":  {EN: "working hours %s %s-%s", DE: "Arbeitszeit %s %s-%s"},
+
 	// mail
 	"mail.ambiguous_folder": {
 		EN: "folder %q matches %d folders; use a well-known name (inbox, sent, drafts, archive, deleted, junk) or rename one",
@@ -502,6 +707,10 @@ var catalog = map[string]map[string]string{
 	"mail.draft_saved": {
 		EN: "Draft saved: %s · to %s · %s",
 		DE: "Entwurf gespeichert: %s · an %s · %s",
+	},
+	"mail.event_ref": {
+		EN: "%s is an event ref; mail commands take message refs such as work/12 from `m365 mail list`",
+		DE: "%s ist eine Termin-Ref; Mailbefehle nehmen Mail-Refs wie work/12 aus `m365 mail list`",
 	},
 	"mail.file_exists": {
 		EN: "attachment %d: a file with its name already exists in %s; add --overwrite to replace it, or choose another --output",
