@@ -675,3 +675,26 @@ func TestLoginFallsBackToFileWhenKeychainLocked(t *testing.T) {
 	}
 	ta.run("me").ok(t)
 }
+
+// init with a different login removes the previous person's tokens even
+// when the new sign-in fails.
+func TestInitNewLoginPurgesOldTokens(t *testing.T) {
+	idp := testfake.NewIdP(3600)
+	defer idp.Close()
+	g := testfake.NewGraph()
+	defer g.Close()
+	ta, _ := localApp(t, idp, g)
+	ta.run("config", "set", "account.work.storage", "file").ok(t)
+	ta.run("auth", "login", "--device-code").ok(t)
+	cache := filepath.Join(config.TokenDir(ta.configPath()), "work.json")
+	if _, err := os.Stat(cache); err != nil {
+		t.Fatal(err)
+	}
+	idp.SetConsentRequired(true)
+	ta.term = true
+	ta.stdin = "work\nother@example.com\n\nn\nen\n"
+	ta.run("init", "--device-code").wantErr(t, 1, "consent_required")
+	if _, err := os.Stat(cache); !os.IsNotExist(err) {
+		t.Fatal("previous tokens left behind")
+	}
+}

@@ -143,8 +143,13 @@ func (a *app) initCommand() *cobra.Command {
 
 			acct := cfg.EnsureAccount(name)
 			if acct.Login != "" && !strings.EqualFold(acct.Login, login) {
-				// A new login invalidates the stored sign-in of the old one.
+				// A new login invalidates the stored sign-in of the old one;
+				// its tokens go now, so a failed sign-in leaves none behind.
 				acct.Tenant, acct.HomeAccountID = "", ""
+				if err := a.local.purge(name); err != nil {
+					return err
+				}
+				_ = config.RemoveMeta(config.MetaPath(a.res.Path, name))
 			}
 			acct.Login = login
 			if len(mailboxes) > 0 {
