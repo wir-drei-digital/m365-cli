@@ -161,6 +161,12 @@ func withSignoff(body, signoff string, isHTML bool) string {
 	if strings.TrimSpace(signoff) == "" {
 		return body
 	}
+	if strings.TrimSpace(body) == "" {
+		if isHTML {
+			return strings.ReplaceAll(html.EscapeString(signoff), "\n", "<br>")
+		}
+		return signoff
+	}
 	if isHTML {
 		s := strings.ReplaceAll(html.EscapeString(signoff), "\n", "<br>")
 		return body + "<br><br>" + s

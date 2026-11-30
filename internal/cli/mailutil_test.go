@@ -145,6 +145,8 @@ func TestWithSignoff(t *testing.T) {
 	}{
 		{"Hallo\n", "Gruss\nAnna", false, "Hallo\n\nGruss\nAnna"},
 		{"Hallo", "", false, "Hallo"},
+		{"", "Gruss", false, "Gruss"},
+		{"", "A & B", true, "A &amp; B"},
 		{"Hallo", "  ", false, "Hallo"},
 		{"<p>Hallo</p>", "Anna & Co\n<b>", true, "<p>Hallo</p><br><br>Anna &amp; Co<br>&lt;b&gt;"},
 	}
