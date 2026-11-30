@@ -1,0 +1,152 @@
+package cli
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/wir-drei-digital/m365-cli/internal/config"
+)
+
+// Risk classes. send means something leaves the mailbox: mail, invitations,
+// cancellations, meeting responses.
+const (
+	ClassRead   = "read"
+	ClassWrite  = "write"
+	ClassSend   = "send"
+	ClassDelete = "delete"
+	// ClassNone marks administrative commands that do not call Graph.
+	ClassNone = "none"
+	// ClassByPath marks `api`, whose class follows the request.
+	ClassByPath = "by_path"
+)
+
+// Spec is one command in the registry: its risk class, the scopes it needs
+// and the Graph call it makes. `m365 commands --json` publishes this table
+// and a golden file in the tests catches every change.
+type Spec struct {
+	Command string   `json:"command"`
+	Class   string   `json:"class"`
+	Method  string   `json:"method,omitempty"`
+	Path    string   `json:"path,omitempty"`
+	Scopes  []string `json:"scopes"`
+	// LeavesMailbox marks writes that proxy mode refuses (moves, calendar
+	// changes) on top of every send-class command.
+	LeavesMailbox bool   `json:"leaves_mailbox,omitempty"`
+	Summary       string `json:"summary"`
+}
+
+// registry lists every command, in catalog order.
+var registry = []Spec{
+	{Command: "accounts", Class: ClassNone, Scopes: []string{}, Summary: "List configured accounts"},
+	{Command: "api", Class: ClassByPath, Scopes: []string{}, Summary: "Raw Graph request; known paths inherit their class, unknown mutations count as send"},
+	{Command: "auth consent-url", Class: ClassNone, Scopes: []string{}, Summary: "Print the admin consent link for the configured scopes"},
+	{Command: "auth login", Class: ClassNone, Scopes: []string{}, Summary: "Sign in (browser, or device code); needs a human"},
+	{Command: "auth logout", Class: ClassNone, Scopes: []string{}, Summary: "Remove the account's tokens"},
+	{Command: "auth status", Class: ClassNone, Scopes: []string{}, Summary: "Show mode, account, storage, scopes and what is missing (no network)"},
+	{Command: "commands", Class: ClassNone, Scopes: []string{}, Summary: "List every command (--json for the catalog)"},
+	{Command: "config path", Class: ClassNone, Scopes: []string{}, Summary: "Print the config file path"},
+	{Command: "config set", Class: ClassNone, Scopes: []string{}, Summary: "Set a config value"},
+	{Command: "config unset", Class: ClassNone, Scopes: []string{}, Summary: "Remove a config value"},
+	{Command: "init", Class: ClassNone, Scopes: []string{}, Summary: "Interactive setup; needs a terminal"},
+	{Command: "me", Class: ClassRead, Method: http.MethodGet, Path: "/me", Scopes: []string{config.ScopeUserRead}, Summary: "Show the signed-in user"},
+	{Command: "version", Class: ClassNone, Scopes: []string{}, Summary: "Print the version"},
+}
+
+func lookupSpec(command string) Spec {
+	for _, s := range registry {
+		if s.Command == command {
+			return s
+		}
+	}
+	panic("cli: command missing from registry: " + command)
+}
+
+// apiRule classifies a Graph request for `api`. Pattern segments match
+// literally (case-insensitive) or "*" for any one segment. Paths under
+// /users/<address>/ are matched as /me/.
+type apiRule struct {
+	Method, Pattern string
+	Class           string
+	LeavesMailbox   bool
+}
+
+// apiRules covers the Graph endpoints this CLI uses or will use. A GET is
+// always read. Calendar mutations count as send because they may notify
+// attendees, which a raw request cannot rule out.
+var apiRules = []apiRule{
+	{"POST", "/me/calendar/getSchedule", ClassRead, false},
+
+	{"POST", "/me/messages", ClassWrite, false},
+	{"POST", "/me/mailFolders/*/messages", ClassWrite, false},
+	{"PATCH", "/me/messages/*", ClassWrite, false},
+	{"DELETE", "/me/messages/*", ClassDelete, false},
+	{"POST", "/me/messages/*/move", ClassWrite, true},
+	{"POST", "/me/messages/*/copy", ClassWrite, true},
+	{"POST", "/me/messages/*/createReply", ClassWrite, false},
+	{"POST", "/me/messages/*/createReplyAll", ClassWrite, false},
+	{"POST", "/me/messages/*/createForward", ClassWrite, false},
+	{"POST", "/me/messages/*/attachments", ClassWrite, false},
+	{"POST", "/me/messages/*/attachments/createUploadSession", ClassWrite, false},
+	{"DELETE", "/me/messages/*/attachments/*", ClassDelete, false},
+
+	{"POST", "/me/messages/*/send", ClassSend, true},
+	{"POST", "/me/messages/*/reply", ClassSend, true},
+	{"POST", "/me/messages/*/replyAll", ClassSend, true},
+	{"POST", "/me/messages/*/forward", ClassSend, true},
+	{"POST", "/me/sendMail", ClassSend, true},
+
+	{"POST", "/me/events", ClassSend, true},
+	{"POST", "/me/calendar/events", ClassSend, true},
+	{"POST", "/me/calendars/*/events", ClassSend, true},
+	{"PATCH", "/me/events/*", ClassSend, true},
+	{"DELETE", "/me/events/*", ClassSend, true},
+	{"POST", "/me/events/*/accept", ClassSend, true},
+	{"POST", "/me/events/*/decline", ClassSend, true},
+	{"POST", "/me/events/*/tentativelyAccept", ClassSend, true},
+	{"POST", "/me/events/*/cancel", ClassSend, true},
+	{"POST", "/me/events/*/forward", ClassSend, true},
+}
+
+// normalizeAPIPath strips the query, a /v1.0 or /beta prefix, trailing
+// slashes, and maps /users/<x>/ to /me/.
+func normalizeAPIPath(p string) []string {
+	p, _, _ = strings.Cut(p, "?")
+	p = strings.Trim(p, "/")
+	segs := strings.Split(p, "/")
+	if len(segs) > 0 && (strings.EqualFold(segs[0], "v1.0") || strings.EqualFold(segs[0], "beta")) {
+		segs = segs[1:]
+	}
+	if len(segs) >= 2 && strings.EqualFold(segs[0], "users") {
+		segs = append([]string{"me"}, segs[2:]...)
+	}
+	return segs
+}
+
+func matchPattern(pattern string, segs []string) bool {
+	ps := strings.Split(strings.Trim(pattern, "/"), "/")
+	if len(ps) != len(segs) {
+		return false
+	}
+	for i, p := range ps {
+		if p != "*" && !strings.EqualFold(p, segs[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// classifyAPI returns the class of a raw request: a GET is read, a known
+// path inherits its rule, any other mutation counts as send. DELETE is never
+// weaker than delete.
+func classifyAPI(method, path string) (class string, leaves bool, known bool) {
+	if method == http.MethodGet {
+		return ClassRead, false, true
+	}
+	segs := normalizeAPIPath(path)
+	for _, r := range apiRules {
+		if r.Method == method && matchPattern(r.Pattern, segs) {
+			return r.Class, r.LeavesMailbox, true
+		}
+	}
+	return ClassSend, true, false
+}
