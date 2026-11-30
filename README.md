@@ -289,7 +289,11 @@ anna@example.com · working hours Mon,Tue,Wed,Thu,Fri 08:00-17:00
 ```
 
 Busy blocks are merged (the strongest status wins); free times are shown within the working
-hours Microsoft reports. A day at `--to` counts until its end; `--interval` (minutes, default 30)
+hours Microsoft reports, in that person's zone (the zone is named in the header when its offset
+differs from yours). Microsoft names these zones the Windows way (`W. Europe Standard Time`);
+the CLI maps them to IANA zones with CLDR's `windowsZones` table (generated into
+`internal/tz` by `tools/genwinzones`). A custom zone without a usable name falls back to the
+configured timezone. A day at `--to` counts until its end; `--interval` (minutes, default 30)
 is the resolution of `availability_view`. Up to 20 people, at most 100 days.
 
 **Create, change, delete.**
