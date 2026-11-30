@@ -392,7 +392,12 @@ func (a *app) replyLike(cmd *cobra.Command, name, ref string) error {
 	// The comment goes above the quoted original; PATCHing the body
 	// afterwards would replace the quote (measured), and In-Reply-To cannot
 	// be set by hand, so createReply/createForward are the only way.
+	// Graph inserts the comment as HTML: plain text is converted (after the
+	// sign-off was added), --html passes through.
 	body["comment"] = c.body
+	if !c.html {
+		body["comment"] = textToHTML(c.body)
+	}
 	resp, err := s.do(http.MethodPost, msgPath(id)+action, nil, body)
 	if err != nil {
 		return err

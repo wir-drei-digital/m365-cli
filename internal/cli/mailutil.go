@@ -174,6 +174,34 @@ func withSignoff(body, signoff string, isHTML bool) string {
 	return strings.TrimRight(body, "\n") + "\n\n" + signoff
 }
 
+// blankLinesRe separates paragraphs: one or more lines holding only
+// whitespace.
+var blankLinesRe = regexp.MustCompile(`\n[ \t]*(?:\n[ \t]*)+\n?`)
+
+// textToHTML turns a plain-text comment into HTML for createReply and
+// createForward. Graph inserts the comment into the (HTML) body as HTML, so
+// bare line breaks would vanish (measured): paragraphs become <p>, single
+// line breaks <br>, and everything is escaped.
+func textToHTML(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	s = strings.Trim(s, "\n")
+	if strings.TrimSpace(s) == "" {
+		return ""
+	}
+	var b strings.Builder
+	for _, block := range blankLinesRe.Split(s, -1) {
+		block = strings.Trim(block, "\n")
+		if strings.TrimSpace(block) == "" {
+			continue
+		}
+		b.WriteString("<p>")
+		b.WriteString(strings.ReplaceAll(html.EscapeString(block), "\n", "<br>"))
+		b.WriteString("</p>")
+	}
+	return b.String()
+}
+
 // searchQuery quotes words for Graph's $search: inside double quotes, with
 // backslashes and double quotes escaped.
 func searchQuery(words []string) string {

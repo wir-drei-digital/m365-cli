@@ -412,18 +412,28 @@ func TestMailReplyForwardSend(t *testing.T) {
 		t.Fatalf("%q", r.stdout)
 	}
 	req := findLast(t, g, "POST", "/createReply")
-	if req.Body != `{"comment":"Danke, passt."}` || strings.Contains(req.Body, "internetMessageHeaders") {
+	// A plain-text comment goes in as HTML: Graph inserts the comment into
+	// the HTML body, where bare line breaks would be lost (measured).
+	if req.Body != `{"comment":"<p>Danke, passt.</p>"}` || strings.Contains(req.Body, "internetMessageHeaders") {
 		t.Fatalf("createReply body %q", req.Body)
+	}
+	out := jsonOut(t, e.run("mail", "reply", "work/1", "--body", "line one\nline two\n\nparagraph <two> & more", "--json"))
+	if d, _ := g.Message("me", out["id"].(string)); d.Comment != "<p>line one<br>line two</p><p>paragraph &lt;two&gt; &amp; more</p>" {
+		t.Fatalf("text comment %q", d.Comment)
+	}
+	out = jsonOut(t, e.run("mail", "reply", "work/1", "--html", "--body", "<p>Already <b>HTML</b></p>", "--json"))
+	if d, _ := g.Message("me", out["id"].(string)); d.Comment != "<p>Already <b>HTML</b></p>" {
+		t.Fatalf("html comment %q", d.Comment)
 	}
 	expectOK(t, e.run("mail", "reply", "work/1", "--all", "--body", "An alle."))
 	findLast(t, g, "POST", "/createReplyAll")
 	expectErr(t, e.run("mail", "reply", "work/1"), 2, "usage")
 
-	out := jsonOut(t, e.run("mail", "forward", "work/2", "--to", "dora@example.com", "--body", "FYI", "--json"))
+	out = jsonOut(t, e.run("mail", "forward", "work/2", "--to", "dora@example.com", "--body", "FYI", "--json"))
 	req = findLast(t, g, "POST", "/createForward")
 	var fw map[string]any
 	json.Unmarshal([]byte(req.Body), &fw)
-	if fw["comment"] != "FYI" || !strings.Contains(req.Body, "dora@example.com") || out["subject"] != "FW: [EXTERNAL] WG: Offerte" {
+	if fw["comment"] != "<p>FYI</p>" || !strings.Contains(req.Body, "dora@example.com") || out["subject"] != "FW: [EXTERNAL] WG: Offerte" {
 		t.Fatalf("forward %q %v", req.Body, out)
 	}
 	expectErr(t, e.run("mail", "forward", "work/2", "--body", "FYI"), 2, "usage")
@@ -473,7 +483,7 @@ func TestMailSendAllowed(t *testing.T) {
 		t.Fatalf("%q", r.stdout)
 	}
 	req := findLast(t, g, "POST", "/createReply")
-	if req.Body != `{"comment":"Danke.\n\nGruss\nAnna"}` {
+	if req.Body != `{"comment":"<p>Danke.</p><p>Gruss<br>Anna</p>"}` {
 		t.Fatalf("signoff: %q", req.Body)
 	}
 	send := findLast(t, g, "POST", "/send")
@@ -488,7 +498,7 @@ func TestMailSendAllowed(t *testing.T) {
 	}
 	// --no-signoff skips it.
 	expectOK(t, e.run("mail", "reply", "work/1", "--body", "Ohne.", "--send", "--force", "--no-signoff"))
-	if req := findLast(t, g, "POST", "/createReply"); req.Body != `{"comment":"Ohne."}` {
+	if req := findLast(t, g, "POST", "/createReply"); req.Body != `{"comment":"<p>Ohne.</p>"}` {
 		t.Fatalf("%q", req.Body)
 	}
 

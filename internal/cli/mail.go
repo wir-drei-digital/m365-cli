@@ -161,7 +161,7 @@ func (a *app) openMail(cmd *cobra.Command, what, class string, leaves bool, ref 
 func (s *mailSession) do(method, path string, q url.Values, body any, prefer ...string) (*api.Response, error) {
 	req := api.Request{Method: method, Path: s.mb.prefix() + path, Query: q, Prefer: prefer}
 	if body != nil {
-		raw, err := json.Marshal(body)
+		raw, err := marshal(body)
 		if err != nil {
 			return nil, err
 		}

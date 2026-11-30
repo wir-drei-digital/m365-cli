@@ -219,3 +219,20 @@ func TestCheckLength(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTextToHTML(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"", ""},
+		{"Danke.", "<p>Danke.</p>"},
+		{"line one\nline two\n\nparagraph two", "<p>line one<br>line two</p><p>paragraph two</p>"},
+		{"a\r\nb\r\n\r\nc\n\n\n\nd\n\n", "<p>a<br>b</p><p>c</p><p>d</p>"},
+		{"<b>Tom & Jerry</b> \"quoted\" 'x'", "<p>&lt;b&gt;Tom &amp; Jerry&lt;/b&gt; &#34;quoted&#34; &#39;x&#39;</p>"},
+		{"Grüezi\n \nAnna", "<p>Grüezi</p><p>Anna</p>"},
+		{withSignoff("Danke.", "Gruss\nAnna", false), "<p>Danke.</p><p>Gruss<br>Anna</p>"},
+	}
+	for _, tc := range cases {
+		if got := textToHTML(tc.in); got != tc.want {
+			t.Errorf("textToHTML(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
