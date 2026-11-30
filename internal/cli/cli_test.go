@@ -20,6 +20,24 @@ import (
 	"github.com/wir-drei-digital/m365-cli/internal/testfake"
 )
 
+// noKeychain fails the test on any keychain access: unit tests never touch
+// the real OS keychain, and those that need one inject store.MemKeychain.
+type noKeychain struct{ t *testing.T }
+
+func (k noKeychain) Get(string, string) (string, error) {
+	k.t.Error("real keychain path reached")
+	return "", store.ErrNotFound
+}
+func (k noKeychain) Set(string, string, string) error {
+	k.t.Error("real keychain path reached")
+	return nil
+}
+func (k noKeychain) Delete(string, string) error { k.t.Error("real keychain path reached"); return nil }
+
+func defaultTestLocal(t *testing.T, a *app) { a.local = &local{a: a, keychain: noKeychain{t}} }
+
+func (ta *testApp) configPath() string { return ta.env["M365_CONFIG"] }
+
 // The catalog is public API: any change to a class, scope or path shows up
 // as a diff of this golden file in review. Regenerate with
 // UPDATE_GOLDEN=1 go test ./internal/cli -run TestCatalogGolden.
@@ -441,9 +459,6 @@ func toStrings(v any) []string {
 }
 
 func TestLoginBrowserAndKeychainStorage(t *testing.T) {
-	if runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
-		t.Skip("no display: the browser flow is not attempted on this host")
-	}
 	idp := testfake.NewIdP(3600)
 	defer idp.Close()
 	g := testfake.NewGraph()

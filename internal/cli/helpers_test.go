@@ -30,8 +30,6 @@ func newTestApp(t *testing.T, kv ...string) *testApp {
 	return ta
 }
 
-func (ta *testApp) configPath() string { return ta.env["M365_CONFIG"] }
-
 type out struct {
 	code           int
 	stdout, stderr string
@@ -50,6 +48,8 @@ func (ta *testApp) run(args ...string) out {
 	}
 	if ta.prep != nil {
 		ta.prep(a)
+	} else {
+		defaultTestLocal(ta.t, a)
 	}
 	code := a.runContext(context.Background(), args)
 	return out{code, ta.stdout.String(), ta.stderr.String()}

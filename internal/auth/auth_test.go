@@ -64,9 +64,6 @@ func TestLoginDeviceCode(t *testing.T) {
 }
 
 func TestLoginBrowser(t *testing.T) {
-	if !browserLikely() {
-		t.Skip("no display: the browser flow is not attempted here")
-	}
 	idp := testfake.NewIdP(3600)
 	defer idp.Close()
 	p := params(idp)
@@ -83,9 +80,6 @@ func TestLoginBrowser(t *testing.T) {
 }
 
 func TestLoginBrowserFailsFallsBackToDeviceCode(t *testing.T) {
-	if !browserLikely() {
-		t.Skip("no display: device code is used directly")
-	}
 	idp := testfake.NewIdP(3600)
 	defer idp.Close()
 	var stderr strings.Builder

@@ -8,6 +8,8 @@ import (
 	"github.com/wir-drei-digital/m365-cli/internal/testfake"
 )
 
+func defaultTestLocal(*testing.T, *app) {}
+
 // The proxyonly build is always in proxy mode, whatever M365_MODE says, and
 // refuses everything that would sign in or hold a token.
 func TestProxyOnlyBuild(t *testing.T) {

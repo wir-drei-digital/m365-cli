@@ -81,7 +81,9 @@ func Login(ctx context.Context, p LoginParams) (*LoginResult, error) {
 	}
 
 	var res public.AuthResult
-	useDevice := p.DeviceCode || !browserLikely()
+	// An explicit opener is trusted; the system browser only where one is
+	// plausible.
+	useDevice := p.DeviceCode || (p.OpenURL == nil && !browserLikely())
 	if !useDevice {
 		open := p.OpenURL
 		if open == nil {
