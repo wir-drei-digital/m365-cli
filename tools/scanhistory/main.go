@@ -45,6 +45,10 @@ func main() {
 			fmt.Printf("%s: %s\n", file, f)
 		}
 	}
+	if err := sc.Err(); err != nil {
+		fmt.Fprintln(os.Stderr, "scanhistory: reading git log:", err)
+		os.Exit(2)
+	}
 	if findings > 0 {
 		fmt.Fprintf(os.Stderr, "scanhistory: %d finding(s) in the git history\n", findings)
 		os.Exit(1)
