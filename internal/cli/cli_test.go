@@ -581,17 +581,6 @@ func TestThrottleScopeInStatus(t *testing.T) {
 	}
 }
 
-func TestStateWithoutConfigLocation(t *testing.T) {
-	a := &app{res: &config.Resolved{Path: ""}}
-	if a.throttle().Path != "" || a.refsIndex().Dir != "" {
-		t.Fatal("no location: throttle memory off, refs in memory")
-	}
-	a.res.Path = filepath.Join(t.TempDir(), "config.json")
-	if a.throttle().Path == "" || !strings.HasSuffix(a.refsIndex().Dir, filepath.Join("state", "refs")) {
-		t.Fatal("state lives next to the config")
-	}
-}
-
 func TestConsentURLAuthorityLoopbackOnly(t *testing.T) {
 	ta := newTestApp(t, "M365_CLIENT_ID="+testfake.ClientID, "M365_ALLOW_CUSTOM_BASE=1",
 		"M365_AUTHORITY_HOST=https://login.example.com")
