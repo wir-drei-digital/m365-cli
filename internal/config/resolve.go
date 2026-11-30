@@ -1,13 +1,15 @@
 package config
 
 import (
+	"errors"
 	"strings"
 )
 
 // Resolved is the effective configuration: the file plus the environment.
 type Resolved struct {
-	Path string  // config file path
-	File *Config // the file as loaded (never nil)
+	Path       string  // config file path; "" in proxy mode without a location
+	CustomPath bool    // M365_CONFIG chose the path
+	File       *Config // the file as loaded (never nil)
 
 	Mode     string // ModeLocal or ModeProxy
 	ProxyURL string // M365_URL
@@ -29,13 +31,14 @@ type Resolved struct {
 	FromEnv map[string]bool
 }
 
-// Resolve loads the config file and overlays the environment.
-func Resolve(getenv func(string) string) (*Resolved, error) {
-	path, err := Path(getenv)
-	if err != nil {
-		return nil, err
-	}
-	r := &Resolved{Path: path, FromEnv: map[string]bool{}}
+// Resolve loads the config file and overlays the environment. forceProxy
+// selects proxy mode whatever M365_MODE says (the proxyonly build).
+//
+// In proxy mode the config file is optional: a sandbox may have no HOME and
+// no config directory. Then Path is "" and File is empty, and everything
+// that would live in the state directory is off or in memory.
+func Resolve(getenv func(string) string, forceProxy bool) (*Resolved, error) {
+	r := &Resolved{FromEnv: map[string]bool{}}
 	env := func(name string) string {
 		v := strings.TrimSpace(getenv(name))
 		if v != "" {
@@ -52,13 +55,30 @@ func Resolve(getenv func(string) string) (*Resolved, error) {
 	default:
 		return nil, &Err{MsgKey: "config.bad_mode", Args: []any{m}}
 	}
+	if forceProxy {
+		r.Mode = ModeProxy
+	}
 	r.ProxyURL = env("M365_URL")
 
-	c, err := Load(path)
-	if err != nil {
+	path, err := Path(getenv)
+	var c *Config
+	switch {
+	case err != nil && r.Mode == ModeProxy:
+		path, c = "", &Config{}
+	case err != nil:
 		return nil, err
+	default:
+		c, err = Load(path)
+		if err != nil {
+			var ce *Err
+			if r.Mode != ModeProxy || errors.As(err, &ce) {
+				return nil, err // a corrupt file is reported in every mode
+			}
+			c = &Config{} // unreadable location: proxy mode does without
+		}
 	}
-	r.File = c
+	r.Path, r.File = path, c
+	r.CustomPath = getenv("M365_CONFIG") != ""
 
 	r.EnvAccount = env("M365_ACCOUNT")
 	r.ReadOnlyEnv = env("M365_READ_ONLY") == "1"

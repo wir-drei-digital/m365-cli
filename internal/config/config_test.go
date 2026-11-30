@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func envMap(m map[string]string) func(string) string {
@@ -92,7 +93,7 @@ func TestResolveEnvPrecedence(t *testing.T) {
 	c.EnsureAccount("private")
 	Save(p, c)
 
-	r, err := Resolve(envMap(map[string]string{"M365_CONFIG": p}))
+	r, err := Resolve(envMap(map[string]string{"M365_CONFIG": p}), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +113,7 @@ func TestResolveEnvPrecedence(t *testing.T) {
 		"M365_CLIENT_ID":      "00000000-0000-0000-0000-00000000000b",
 		"M365_GRAPH_BASE_URL": "http://127.0.0.1:9/", "M365_ALLOW_CUSTOM_BASE": "1",
 		"M365_AUTHORITY_HOST": "http://127.0.0.1:8",
-	}))
+	}), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,27 +134,27 @@ func TestResolveEnvPrecedence(t *testing.T) {
 		t.Fatalf("FromEnv %v", r.FromEnv)
 	}
 
-	if _, err := Resolve(envMap(map[string]string{"M365_CONFIG": p, "M365_MODE": "cloud"})); err == nil {
+	if _, err := Resolve(envMap(map[string]string{"M365_CONFIG": p, "M365_MODE": "cloud"}), false); err == nil {
 		t.Fatal("unknown mode must fail")
 	}
 }
 
 func TestLangFallback(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "c.json")
-	r, _ := Resolve(envMap(map[string]string{"M365_CONFIG": p, "LANG": "de_DE.UTF-8"}))
+	r, _ := Resolve(envMap(map[string]string{"M365_CONFIG": p, "LANG": "de_DE.UTF-8"}), false)
 	if r.Lang != "de" {
 		t.Fatal("LANG is the fallback")
 	}
-	r, _ = Resolve(envMap(map[string]string{"M365_CONFIG": p}))
+	r, _ = Resolve(envMap(map[string]string{"M365_CONFIG": p}), false)
 	if r.Lang != "en" {
 		t.Fatal("English is the default")
 	}
 	Save(p, &Config{Lang: "en"})
-	r, _ = Resolve(envMap(map[string]string{"M365_CONFIG": p, "LANG": "de_DE.UTF-8"}))
+	r, _ = Resolve(envMap(map[string]string{"M365_CONFIG": p, "LANG": "de_DE.UTF-8"}), false)
 	if r.Lang != "en" {
 		t.Fatal("config beats LANG")
 	}
-	r, _ = Resolve(envMap(map[string]string{"M365_CONFIG": p, "M365_LANG": "de"}))
+	r, _ = Resolve(envMap(map[string]string{"M365_CONFIG": p, "M365_LANG": "de"}), false)
 	if r.Lang != "de" {
 		t.Fatal("M365_LANG beats config")
 	}
@@ -195,6 +196,7 @@ func TestSetUnset(t *testing.T) {
 		{"default_account", "ghost", "config.no_such_account"},
 		{"timezone", "Mars/Olympus", "config.bad_timezone"},
 		{"lang", "fr", "config.bad_lang"},
+		{"account.work.mailboxes.work", "office@example.com", "config.alias_is_account"},
 	}
 	for _, tc := range bad {
 		err := Set(c, tc.key, tc.val)
@@ -299,5 +301,81 @@ func TestNormalizeLangAndNames(t *testing.T) {
 		if ValidName(n) {
 			t.Errorf("%q should be invalid", n)
 		}
+	}
+}
+
+// Proxy mode works without any config location; local mode does not.
+func TestResolveWithoutConfigDir(t *testing.T) {
+	old := userConfigDir
+	userConfigDir = func() (string, error) { return "", errors.New("$HOME is not defined") }
+	defer func() { userConfigDir = old }()
+
+	if _, err := Resolve(envMap(nil), false); err == nil {
+		t.Fatal("local mode needs a config location")
+	}
+	for _, r := range []func() (*Resolved, error){
+		func() (*Resolved, error) { return Resolve(envMap(map[string]string{"M365_MODE": "proxy"}), false) },
+		func() (*Resolved, error) { return Resolve(envMap(nil), true) },
+	} {
+		res, err := r()
+		if err != nil || res.Path != "" || res.File == nil || res.Mode != ModeProxy {
+			t.Fatalf("%+v %v", res, err)
+		}
+	}
+	// A corrupt file is still reported in proxy mode.
+	userConfigDir = old
+	p := filepath.Join(t.TempDir(), "c.json")
+	os.WriteFile(p, []byte("{"), 0o600)
+	if _, err := Resolve(envMap(map[string]string{"M365_CONFIG": p}), true); err == nil {
+		t.Fatal("corrupt config in proxy mode")
+	}
+}
+
+func TestLoadRejectsBadNames(t *testing.T) {
+	dir := t.TempDir()
+	for _, body := range []string{
+		`{"accounts":{"../evil":{}}}`,
+		`{"accounts":{"work":{"mailboxes":{"..":"office@example.com"}}}}`,
+		`{"accounts":{"a\\b":{}}}`,
+	} {
+		p := filepath.Join(dir, "c.json")
+		os.WriteFile(p, []byte(body), 0o600)
+		_, err := Load(p)
+		var ce *Err
+		if !errors.As(err, &ce) || ce.MsgKey != "config.bad_name_in_file" {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+}
+
+func TestPrivateDirTightens(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows relies on profile ACLs")
+	}
+	dir := filepath.Join(t.TempDir(), "tokens")
+	os.MkdirAll(dir, 0o755)
+	if err := WritePrivate(filepath.Join(dir, "x"), []byte("1")); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Stat(dir); fi.Mode().Perm() != 0o700 {
+		t.Fatalf("mode %v", fi.Mode().Perm())
+	}
+}
+
+// On Windows a rename onto a file another process has open fails; the write
+// retries until the reader is gone. Elsewhere this simply succeeds.
+func TestWriteWhileTargetOpen(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "f.json")
+	WriteFileAtomic(p, []byte("old"))
+	f, err := os.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { time.Sleep(60 * time.Millisecond); f.Close() }()
+	if err := WriteFileAtomic(p, []byte("new")); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "new" {
+		t.Fatalf("%q", b)
 	}
 }

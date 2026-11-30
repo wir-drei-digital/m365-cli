@@ -152,7 +152,7 @@ func (a *app) initCommand() *cobra.Command {
 			}
 			acct.Policy.Send = send
 			cfg.Lang = lang
-			if err := config.Save(a.res.Path, cfg); err != nil {
+			if err := a.saveConfig(cfg); err != nil {
 				return a.configErr(err)
 			}
 			a.res.File = cfg

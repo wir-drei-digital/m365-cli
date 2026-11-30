@@ -96,7 +96,7 @@ func (a *app) login(ctx context.Context, name string, deviceCode bool) (*loginOu
 	if err := a.local.saveCache(name, acct, res.Cache); err != nil {
 		return nil, err
 	}
-	if err := config.Save(a.res.Path, cfg); err != nil {
+	if err := a.saveConfig(cfg); err != nil {
 		return nil, a.configErr(err)
 	}
 	now := time.Now().UTC()
@@ -178,7 +178,7 @@ func (a *app) authLogoutCommand() *cobra.Command {
 			}
 			acct := cfg.Accounts[name]
 			acct.Tenant, acct.HomeAccountID = "", ""
-			if err := config.Save(a.res.Path, cfg); err != nil {
+			if err := a.saveConfig(cfg); err != nil {
 				return a.configErr(err)
 			}
 			_ = config.RemoveMeta(config.MetaPath(a.res.Path, name))

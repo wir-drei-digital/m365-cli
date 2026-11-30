@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/wir-drei-digital/m365-cli/internal/api"
 	"github.com/wir-drei-digital/m365-cli/internal/config"
 )
 
@@ -15,6 +16,9 @@ func (a *app) configCommand() *cobra.Command {
 		Short: lookupSpec("config path").Summary,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if a.res.Path == "" {
+				return api.New(api.KindUsage, a.t("config.no_location"))
+			}
 			if wantJSON(cmd) {
 				return a.printJSON(struct {
 					Path string `json:"path"`
@@ -64,7 +68,7 @@ func (a *app) editConfig(cmd *cobra.Command, what, key string, edit func(*config
 	if err := edit(c); err != nil {
 		return a.configErr(err)
 	}
-	if err := config.Save(a.res.Path, c); err != nil {
+	if err := a.saveConfig(c); err != nil {
 		return a.configErr(err)
 	}
 	if wantJSON(cmd) {
@@ -134,4 +138,16 @@ func (a *app) accountsCommand() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// saveConfig writes the config file. In the default location the m365
+// directory is tightened to 0700; a path chosen with M365_CONFIG is left as
+// the user set it up.
+func (a *app) saveConfig(c *config.Config) error {
+	if !a.res.CustomPath {
+		if err := config.PrivateDir(config.Dir(a.res.Path)); err != nil {
+			return err
+		}
+	}
+	return config.Save(a.res.Path, c)
 }

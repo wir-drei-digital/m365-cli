@@ -135,7 +135,7 @@ func (s *fileStore) Load() ([]byte, error) {
 	return b, err
 }
 
-func (s *fileStore) Save(b []byte) error { return config.WriteFileAtomic(s.path, b) }
+func (s *fileStore) Save(b []byte) error { return config.WritePrivate(s.path, b) }
 
 func (s *fileStore) Delete() error {
 	if err := os.Remove(s.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -219,7 +219,7 @@ func (s *encryptedStore) Save(b []byte) error {
 	if err != nil {
 		return err
 	}
-	return config.WriteFileAtomic(s.path, ct)
+	return config.WritePrivate(s.path, ct)
 }
 
 func (s *encryptedStore) Delete() error {

@@ -389,4 +389,16 @@ var catalog = map[string]map[string]string{
 		EN: "the path must not contain '#', backslashes, encoded slashes or '.'/'..' segments",
 		DE: "der Pfad darf weder '#', Backslashes, kodierte Schrägstriche noch '.'/'..'-Segmente enthalten",
 	},
+	"config.no_location": {
+		EN: "no config location: set M365_CONFIG or HOME",
+		DE: "kein Ort für die Konfiguration: setze M365_CONFIG oder HOME",
+	},
+	"config.bad_name_in_file": {
+		EN: "the config file %s contains an invalid account or mailbox name %q (letters, digits, '.', '_', '-'; no '/')",
+		DE: "die Konfigurationsdatei %s enthält einen ungültigen Konto- oder Postfachnamen %q (Buchstaben, Ziffern, '.', '_', '-'; kein '/')",
+	},
+	"config.alias_is_account": {
+		EN: "the mailbox alias %q must differ from the account name",
+		DE: "der Postfach-Alias %q muss sich vom Kontonamen unterscheiden",
+	},
 }

@@ -70,5 +70,5 @@ func (t *Throttle) Remember(key string, u time.Time) {
 	if err != nil {
 		return
 	}
-	_ = config.WriteFileAtomic(t.Path, raw)
+	_ = config.WritePrivate(t.Path, raw)
 }

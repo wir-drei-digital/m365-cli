@@ -46,7 +46,7 @@ func SaveMeta(path string, m *AuthMeta) error {
 	if err != nil {
 		return err
 	}
-	return WriteFileAtomic(path, append(raw, '\n'))
+	return WritePrivate(path, append(raw, '\n'))
 }
 
 // RemoveMeta deletes an account's metadata.

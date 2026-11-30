@@ -11,6 +11,7 @@ import (
 	"github.com/wir-drei-digital/m365-cli/internal/api"
 	"github.com/wir-drei-digital/m365-cli/internal/config"
 	"github.com/wir-drei-digital/m365-cli/internal/log"
+	"github.com/wir-drei-digital/m365-cli/internal/refs"
 )
 
 // localAuth is everything that needs MSAL or the token store. The default
@@ -70,8 +71,22 @@ func (a *app) currentAccount(cmd *cobra.Command) *config.Account {
 	return a.res.Account(a.res.AccountName(flagString(cmd, "account")))
 }
 
+// throttle is the remembered-throttle store; without a config location
+// (proxy mode in a bare sandbox) the memory is off.
 func (a *app) throttle() *api.Throttle {
+	if a.res.Path == "" {
+		return &api.Throttle{}
+	}
 	return &api.Throttle{Path: filepath.Join(config.StateDir(a.res.Path), "throttle.json"), Now: a.now}
+}
+
+// refsIndex is the short-ref index; without a config location it lives in
+// memory for this process only.
+func (a *app) refsIndex() *refs.Index {
+	if a.res.Path == "" {
+		return &refs.Index{}
+	}
+	return &refs.Index{Dir: filepath.Join(config.StateDir(a.res.Path), "refs")}
 }
 
 // graphClient builds the Graph client for a target.

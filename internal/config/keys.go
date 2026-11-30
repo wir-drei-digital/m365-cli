@@ -127,6 +127,11 @@ func Set(c *Config, key, value string) error {
 		if !ValidName(alias) {
 			return &Err{MsgKey: "config.bad_name", Args: []any{alias}}
 		}
+		if alias == name {
+			// Refs show mailbox items as <alias>/<n>; it must differ from
+			// the account's own <account>/<n>.
+			return &Err{MsgKey: "config.alias_is_account", Args: []any{alias}}
+		}
 		if !strings.Contains(value, "@") {
 			return &Err{MsgKey: "config.bad_address", Args: []any{key}}
 		}

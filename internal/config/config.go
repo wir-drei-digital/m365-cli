@@ -8,8 +8,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"time"
 )
 
 // DefaultClientID is the Entra application (client) ID used when neither the
@@ -138,6 +140,18 @@ func Load(path string) (*Config, error) {
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return nil, &Err{MsgKey: "config.corrupt", Args: []any{path, err.Error()}}
 	}
+	// Names end up in file paths (tokens, refs); a hand-edited file must not
+	// smuggle in "..", slashes or other surprises.
+	for name, a := range c.Accounts {
+		if !ValidName(name) || a == nil {
+			return nil, &Err{MsgKey: "config.bad_name_in_file", Args: []any{path, name}}
+		}
+		for alias := range a.Mailboxes {
+			if !ValidName(alias) {
+				return nil, &Err{MsgKey: "config.bad_name_in_file", Args: []any{path, alias}}
+			}
+		}
+	}
 	return &c, nil
 }
 
@@ -178,7 +192,7 @@ func WriteFileAtomic(path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := rename(tmp.Name(), path); err != nil {
 		return err
 	}
 	// Best effort: make the rename itself durable. Windows cannot open a
@@ -190,7 +204,40 @@ func WriteFileAtomic(path string, data []byte) error {
 	return nil
 }
 
-func isWindows() bool { return filepath.Separator == '\\' }
+func isWindows() bool { return runtime.GOOS == "windows" }
+
+// rename replaces to with from. On Windows a rename fails while another
+// process has the target open (a concurrent reader), so it is retried for a
+// short while there.
+func rename(from, to string) error {
+	err := os.Rename(from, to)
+	for i := 1; err != nil && isWindows() && i <= 10; i++ {
+		time.Sleep(time.Duration(i) * 20 * time.Millisecond)
+		err = os.Rename(from, to)
+	}
+	return err
+}
+
+// PrivateDir creates dir 0700 and tightens it to 0700 if it already exists
+// (on Unix; Windows relies on the profile's ACLs). Only for directories that
+// belong to m365 alone: tokens, state, and the default config directory.
+func PrivateDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if isWindows() {
+		return nil
+	}
+	return os.Chmod(dir, 0o700)
+}
+
+// WritePrivate is WriteFileAtomic into a directory made private first.
+func WritePrivate(path string, data []byte) error {
+	if err := PrivateDir(filepath.Dir(path)); err != nil {
+		return err
+	}
+	return WriteFileAtomic(path, data)
+}
 
 // NormalizeLang maps a locale such as "de_CH.UTF-8" to "de" or "en". Anything
 // that is not German is English.

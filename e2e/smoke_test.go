@@ -312,3 +312,31 @@ func TestGermanMessages(t *testing.T) {
 		t.Fatalf("%v", m["error"])
 	}
 }
+
+// A sandbox may have no HOME and no config directory at all. Proxy mode and
+// the proxyonly build must still work there, with throttle memory off.
+func TestProxyWithoutHome(t *testing.T) {
+	g := testfake.NewGraph()
+	defer g.Close()
+	minimal := []string{"M365_URL=" + g.URL()}
+	if v := os.Getenv("SYSTEMROOT"); v != "" { // Windows needs it for sockets
+		minimal = append(minimal, "SYSTEMROOT="+v)
+	}
+	for _, tc := range []struct {
+		bin  string
+		vars []string
+	}{
+		{binProxyOnly, minimal},
+		{binDefault, append([]string{"M365_MODE=proxy"}, minimal...)},
+	} {
+		e := &env{t: t, bin: tc.bin, vars: tc.vars}
+		me := jsonOut(t, e.run("me", "--json"))
+		if me["display_name"] != "Test User" {
+			t.Fatalf("%s: %v", tc.bin, me)
+		}
+		st := jsonOut(t, e.run("auth", "status"))
+		if st["mode"] != "proxy" {
+			t.Fatalf("status %v", st)
+		}
+	}
+}

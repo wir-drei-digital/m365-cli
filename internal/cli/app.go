@@ -66,15 +66,12 @@ func (a *app) runContext(ctx context.Context, args []string) int {
 	if a.getenv("M365_LANG") == "" {
 		a.lang = config.NormalizeLang(a.getenv("LANG"))
 	}
-	res, err := config.Resolve(a.getenv)
+	res, err := config.Resolve(a.getenv, proxyOnlyBuild)
 	if err != nil {
 		return a.renderError(a.configErr(err))
 	}
 	a.res = res
 	a.lang = res.Lang
-	if proxyOnlyBuild {
-		a.res.Mode = config.ModeProxy
-	}
 	if a.local == nil {
 		a.local = newLocal(a)
 	}
