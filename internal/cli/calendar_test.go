@@ -479,3 +479,19 @@ func TestScheduleWindowsZones(t *testing.T) {
 		t.Fatalf("%+v %+v", v.busy, v.free)
 	}
 }
+
+// Commands whose class can rise at run time, from what the item they touch
+// holds, say so in the catalog.
+func TestCatalogEscalatesTo(t *testing.T) {
+	m := newTestApp(t).run("commands", "--json").json(t)
+	got := map[string]any{}
+	for _, c := range m["commands"].([]any) {
+		e := c.(map[string]any)
+		if v, ok := e["escalates_to"]; ok {
+			got[e["command"].(string)] = v
+		}
+	}
+	if len(got) != 2 || got["event update"] != "send" || got["event delete"] != "send" {
+		t.Fatalf("%v", got)
+	}
+}

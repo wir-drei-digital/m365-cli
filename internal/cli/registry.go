@@ -38,7 +38,11 @@ type Spec struct {
 	// FlagScopes names the extra scopes such a flag needs, e.g.
 	// {"--send": ["Mail.Send"]}.
 	FlagScopes map[string][]string `json:"flag_scopes,omitempty"`
-	Summary    string              `json:"summary"`
+	// EscalatesTo is the class a call can get at run time from the item it
+	// touches, decided after reading it and before changing it: event
+	// update and delete become send when other people are on the event.
+	EscalatesTo string `json:"escalates_to,omitempty"`
+	Summary     string `json:"summary"`
 }
 
 var (
@@ -63,9 +67,9 @@ var registry = []Spec{
 	{Command: "config unset", Class: ClassNone, Scopes: []string{}, Summary: "Remove a config value"},
 	{Command: "contacts", Class: ClassRead, Method: http.MethodGet, Path: "/me/contacts", Scopes: []string{config.ScopeContactsRead}, Summary: "List or find your Outlook contacts"},
 	{Command: "event create", Class: ClassWrite, Method: http.MethodPost, Path: "/me/events", Scopes: calScopes, LeavesMailbox: true, FlagClass: map[string]string{"--attendee": ClassSend}, Summary: "Create an event (--attendee sends invitations)"},
-	{Command: "event delete", Class: ClassDelete, Method: http.MethodDelete, Path: "/me/events/{id}", Scopes: calScopes, LeavesMailbox: true, Summary: "Delete an event; send class when that cancels a meeting or declines an invitation"},
+	{Command: "event delete", Class: ClassDelete, Method: http.MethodDelete, Path: "/me/events/{id}", Scopes: calScopes, LeavesMailbox: true, EscalatesTo: ClassSend, Summary: "Delete an event; send class when that cancels a meeting or declines an invitation"},
 	{Command: "event respond", Class: ClassSend, Method: http.MethodPost, Path: "/me/events/{id}/accept", Scopes: calScopes, LeavesMailbox: true, FlagClass: map[string]string{"--no-notify": ClassWrite}, Summary: "Accept, decline or tentatively accept an invitation (--no-notify sends nothing)"},
-	{Command: "event update", Class: ClassWrite, Method: http.MethodPatch, Path: "/me/events/{id}", Scopes: calScopes, LeavesMailbox: true, FlagClass: map[string]string{"--add-attendee": ClassSend, "--remove-attendee": ClassSend}, Summary: "Change an event (If-Match); send class when the event has attendees"},
+	{Command: "event update", Class: ClassWrite, Method: http.MethodPatch, Path: "/me/events/{id}", Scopes: calScopes, LeavesMailbox: true, FlagClass: map[string]string{"--add-attendee": ClassSend, "--remove-attendee": ClassSend}, EscalatesTo: ClassSend, Summary: "Change an event (If-Match); send class when the event has attendees"},
 	{Command: "events", Class: ClassRead, Method: http.MethodGet, Path: "/me/calendarView", Scopes: calScopes, Summary: "List events in a range of days, or find them by words"},
 	{Command: "freebusy", Class: ClassRead, Method: http.MethodPost, Path: "/me/calendar/getSchedule", Scopes: calScopes, Summary: "Busy and free times of people"},
 	{Command: "init", Class: ClassNone, Scopes: []string{}, Summary: "Interactive setup; needs a terminal"},

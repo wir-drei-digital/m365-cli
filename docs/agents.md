@@ -24,7 +24,9 @@ yourself: `m365 auth login` and `m365 init` need a human.
 `method` and `path`, in `flag_class` the flags that change the class of one call (`--send`
 makes `mail reply` and `mail forward` class `send`, `--attendee` makes `event create` class
 `send`, `--no-notify` makes `event respond` class `write`), and in `flag_scopes` the extra scopes
-such a flag needs (`--send` needs `Mail.Send`).
+such a flag needs (`--send` needs `Mail.Send`). `escalates_to` names the class a call can get at
+run time from the item it touches: `event update` and `event delete` become `send` when other
+people are on the event (the CLI reads the event and refuses before changing anything).
 
 **Commands available now**
 

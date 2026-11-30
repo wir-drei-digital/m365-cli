@@ -94,6 +94,7 @@
         "Calendars.ReadWrite"
       ],
       "leaves_mailbox": true,
+      "escalates_to": "send",
       "summary": "Delete an event; send class when that cancels a meeting or declines an invitation"
     },
     {
@@ -123,6 +124,7 @@
         "--add-attendee": "send",
         "--remove-attendee": "send"
       },
+      "escalates_to": "send",
       "summary": "Change an event (If-Match); send class when the event has attendees"
     },
     {

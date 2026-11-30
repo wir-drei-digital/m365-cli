@@ -359,7 +359,7 @@ gives `contacts` (`name`, `emails`, `company`, `job_title`, `business_phones`, `
 ## Usage
 
 ```sh
-m365 commands --json                       # the catalog: class, scopes, Graph path, flag_class, flag_scopes
+m365 commands --json                       # the catalog: class, scopes, Graph path, flag_class, flag_scopes, escalates_to
 m365 me --json
 m365 api GET /me/mailFolders               # raw Graph v1.0 request, guardrails apply
 m365 api GET /me/messages --query '$top=5' --query '$select=subject'
@@ -387,7 +387,8 @@ never replayed (`outcome_unknown`).
   `write`, with `--send` they are `send` and need `Mail.Send`; `event create --attendee` is
   `send`; `event respond --no-notify` is `write` (the catalog lists this under `flag_class` and
   `flag_scopes`). `event update` and `event delete` also become `send` when the event they touch
-  involves other people; that is decided after reading the event and before changing it.
+  involves other people; that is decided after reading the event and before changing it, and the
+  catalog says so with `escalates_to: "send"`.
 - **`--force`** is required for `send` and `delete`. It is checked before any network I/O and
   cannot be set through the environment, so the decision stays visible in an agent's transcript.
 - **`policy.send`** (per account, default `false`) refuses `send` even with `--force`.
