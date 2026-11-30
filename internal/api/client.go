@@ -52,6 +52,9 @@ type Client struct {
 	Now         func() time.Time
 	Log         *log.Logger
 	Throttle    *Throttle
+	// ThrottleScope separates the throttle memory of different accounts
+	// (and of proxy mode) that share one state directory.
+	ThrottleScope string
 
 	mu    sync.Mutex
 	slots map[string]chan struct{}
@@ -87,6 +90,9 @@ func (c *Client) now() time.Time {
 	return time.Now()
 }
 
+// IsLoopback reports whether host is localhost or a loopback IP.
+func IsLoopback(host string) bool { return isLoopback(host) }
+
 func isLoopback(host string) bool {
 	if host == "localhost" {
 		return true
@@ -102,6 +108,9 @@ func CheckBase(lang, base, expectedHost string, allowCustom bool) *Error {
 	u, err := url.Parse(base)
 	if err != nil || u.Host == "" {
 		return New(KindUsage, i18n.T(lang, "api.bad_base", base))
+	}
+	if u.User != nil {
+		return New(KindUsage, i18n.T(lang, "api.userinfo"))
 	}
 	host := u.Hostname()
 	if !strings.EqualFold(host, expectedHost) && !allowCustom {
@@ -120,6 +129,9 @@ func (c *Client) guard() *Error {
 			return New(KindAuth, c.t("api.proxy_no_url"))
 		}
 		u, err := url.Parse(c.BaseURL)
+		if err == nil && u.User != nil {
+			return New(KindUsage, c.t("api.userinfo"))
+		}
 		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 			return New(KindUsage, c.t("api.proxy_bad_url", c.BaseURL))
 		}
@@ -183,13 +195,9 @@ func (c *Client) prefer(r Request) string {
 
 // attempt performs one round trip.
 func (c *Client) attempt(ctx context.Context, r Request) (*Response, error) {
-	timeout := c.Timeout
-	if timeout == 0 {
-		timeout = 30 * time.Second
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
+	// The token comes first, outside the per-attempt timeout: a refresh has
+	// its own bound and may wait for another process's refresh lock, and
+	// neither should eat into the request's 30 seconds.
 	var tok string
 	if !c.Proxy {
 		var err error
@@ -202,6 +210,13 @@ func (c *Client) attempt(ctx context.Context, r Request) (*Response, error) {
 			return nil, New(KindAuth, c.t("auth.token_failed", log.Redact(err.Error())))
 		}
 	}
+
+	timeout := c.Timeout
+	if timeout == 0 {
+		timeout = 30 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 
 	u := strings.TrimRight(c.BaseURL, "/") + r.Path
 	if len(r.Query) > 0 {
@@ -272,11 +287,12 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 		return nil, err
 	}
 	path := log.ShortPath(r.Path)
-	key := MailboxKey(r.Path)
+	mailbox := MailboxKey(r.Path)
+	key := c.ThrottleScope + "|" + mailbox
 	if until := c.Throttle.Until(key); !until.IsZero() {
 		return nil, New(KindRateLimited, c.t("api.throttled_until", r.Method, path, until.Local().Format(time.RFC3339)))
 	}
-	release, err := c.acquire(ctx, key)
+	release, err := c.acquire(ctx, mailbox)
 	if err != nil {
 		return nil, New(KindTransport, c.t("api.interrupted", r.Method, path))
 	}
@@ -314,7 +330,7 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 			if errors.As(err, &apiErr) {
 				return nil, apiErr
 			}
-			msg := log.Redact(err.Error())
+			msg := transportMessage(err)
 			if read || presend(err) {
 				if attempt < maxAttempts && ctx.Err() == nil {
 					sleep(backoff)
@@ -331,15 +347,16 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 			return resp, nil
 		case st >= 300 && st < 400:
 			return nil, &Error{Kind: KindValidation, Status: st, Details: details(resp),
-				Message: c.t("api.redirect", r.Method, path, st, log.Redact(resp.Header.Get("Location")))}
-		case st == 429 || (st == 503 && (resp.Header.Get("Retry-After") != "" || read)):
+				Message: c.t("api.redirect", r.Method, path, st, location(resp.Header.Get("Location")))}
+		case st == 429 || (st == 503 && (hasRetryAfter(resp) || read)):
 			wait := retryAfter(resp.Header, c.now(), backoff)
 			if wait > maxWait || attempt >= maxAttempts || waited+wait > budget {
 				until := c.now().Add(wait)
-				if resp.Header.Get("Retry-After") != "" {
+				if hasRetryAfter(resp) {
 					c.Throttle.Remember(key, until)
 				}
-				if st == 429 {
+				// 429, and 503 with Retry-After, mean "not applied, wait".
+				if st == 429 || hasRetryAfter(resp) {
 					return nil, &Error{Kind: KindRateLimited, Status: st, Details: details(resp),
 						Message: c.t("api.rate_limited", r.Method, path, until.Local().Format(time.RFC3339))}
 				}
@@ -355,7 +372,9 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 			sleep(backoff)
 			backoff *= 2
 			continue
-		case st >= 500 && !read && st != 503:
+		case st >= 500 && !read:
+			// Any other 5xx on a write (including 503 without Retry-After)
+			// does not prove the write was not applied.
 			return nil, &Error{Kind: KindOutcomeUnknown, Status: st, Details: details(resp),
 				Message: c.t("api.outcome_unknown", r.Method, path, "HTTP "+strconv.Itoa(st))}
 		}
@@ -385,7 +404,7 @@ func details(resp *Response) any {
 	}
 	var v any
 	if json.Unmarshal(resp.Body, &v) == nil {
-		return v
+		return redactValue(v)
 	}
 	s := string(resp.Body)
 	if len(s) > 500 {
@@ -423,9 +442,6 @@ func (c *Client) statusError(r Request, resp *Response) *Error {
 	case st == 412:
 		e.Kind = KindConflict
 		e.Message = c.t("api.conflict", r.Method, path)
-	case st == 429:
-		e.Kind = KindRateLimited
-		e.Message = c.t("api.rate_limited", r.Method, path, "-")
 	case st >= 500:
 		e.Kind = KindServer
 		e.Message = c.t("api.server", r.Method, path, st)
@@ -437,4 +453,44 @@ func (c *Client) statusError(r Request, resp *Response) *Error {
 		e.Message += " [" + code + "]"
 	}
 	return e
+}
+
+func hasRetryAfter(resp *Response) bool { return resp.Header.Get("Retry-After") != "" }
+
+// redactValue applies log.Redact to every string in a parsed JSON value, so
+// error details get the same treatment as plain-text bodies.
+func redactValue(v any) any {
+	switch x := v.(type) {
+	case string:
+		return log.Redact(x)
+	case []any:
+		for i := range x {
+			x[i] = redactValue(x[i])
+		}
+	case map[string]any:
+		for k := range x {
+			x[k] = redactValue(x[k])
+		}
+	}
+	return v
+}
+
+// location shows a redirect target without query, fragment or userinfo.
+func location(loc string) string {
+	u, err := url.Parse(loc)
+	if err != nil {
+		return "?"
+	}
+	u.RawQuery, u.Fragment, u.User = "", "", nil
+	return log.Redact(u.String())
+}
+
+// transportMessage describes a network error without the request URL, which
+// can carry a query (search words) or an address.
+func transportMessage(err error) string {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	return log.Redact(err.Error())
 }

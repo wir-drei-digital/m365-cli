@@ -203,7 +203,7 @@ func TestRateLimitedAfterAttemptsAndRemembered(t *testing.T) {
 	if f.count() != 3 || len(s.waits) != 2 {
 		t.Fatalf("3 attempts, 2 waits; got %d, %v", f.count(), s.waits)
 	}
-	if u := c.Throttle.Until("me"); !u.After(now) {
+	if u := c.Throttle.Until("|me"); !u.After(now) {
 		t.Fatal("the throttle must be remembered")
 	}
 	// A second process (fresh client, same state dir) fails fast.
@@ -274,7 +274,7 @@ func TestReadsRetryServerErrorsWritesDoNot(t *testing.T) {
 	f.reply = func(n int, w http.ResponseWriter, r *http.Request) { graphErr(w, 503, "ServiceUnavailable") }
 	f.mu.Unlock()
 	e = asErr(t, mustErr(c.Do(context.Background(), Request{Method: "POST", Path: "/me/messages", Body: []byte("{}")})))
-	if e.Kind != KindServer || f.count() != 5 {
+	if e.Kind != KindOutcomeUnknown || f.count() != 5 {
 		t.Fatalf("write 503 without Retry-After: %v after %d", e, f.count())
 	}
 }
@@ -448,10 +448,10 @@ func TestCancelledContext(t *testing.T) {
 
 func TestMailboxKey(t *testing.T) {
 	for in, want := range map[string]string{
-		"/me/messages": "me",
+		"/me/messages":                           "me",
 		"/users/Office@Example.com/messages":     "office@example.com",
 		"/users/office%40example.com/messages?x": "office@example.com",
-		"/users/x": "x",
+		"/users/x":                               "x",
 	} {
 		if got := MailboxKey(in); got != want {
 			t.Errorf("%s -> %s", in, got)
@@ -515,4 +515,122 @@ func TestThrottleExpires(t *testing.T) {
 		t.Fatal("nil throttle")
 	}
 	nilT.Remember("me", now)
+}
+
+func TestWriteServiceUnavailable(t *testing.T) {
+	// Without Retry-After a 503 on a write proves nothing: outcome unknown.
+	f := newFake(t, func(n int, w http.ResponseWriter, r *http.Request) { graphErr(w, 503, "ServiceUnavailable") })
+	c, _ := client(t, f)
+	e := asErr(t, mustErr(c.Do(context.Background(), Request{Method: "POST", Path: "/me/messages", Body: []byte("{}")})))
+	if e.Kind != KindOutcomeUnknown || f.count() != 1 {
+		t.Fatalf("503 without Retry-After: %v after %d", e, f.count())
+	}
+	// With Retry-After the server says "not applied, wait": after the budget
+	// that is rate_limited, for writes and reads alike.
+	f2 := newFake(t, func(n int, w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "1")
+		graphErr(w, 503, "ServiceUnavailable")
+	})
+	c2, _ := client(t, f2)
+	for _, m := range []string{"POST", "GET"} {
+		e = asErr(t, mustErr(c2.Do(context.Background(), Request{Method: m, Path: "/users/x" + m + "@example.com/messages", Body: []byte("{}")})))
+		if e.Kind != KindRateLimited || e.Status != 503 {
+			t.Fatalf("%s 503 with Retry-After after budget: %v", m, e)
+		}
+	}
+}
+
+// The throttle memory is per account: one account's throttle does not block
+// another account's own mailbox.
+func TestThrottleScopedPerAccount(t *testing.T) {
+	f := newFake(t, func(n int, w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Bearer token-a" {
+			w.Header().Set("Retry-After", "30")
+			graphErr(w, 429, "ApplicationThrottled")
+			return
+		}
+		w.Write([]byte(`{}`))
+	})
+	a, _ := client(t, f)
+	a.ThrottleScope = "account-a"
+	a.TokenSource = func(context.Context) (string, error) { return "token-a", nil }
+	a.MaxWait = time.Second
+	if asErr(t, mustErr(a.Do(context.Background(), Request{Method: "GET", Path: "/me"}))).Kind != KindRateLimited {
+		t.Fatal("a is throttled")
+	}
+	b, _ := client(t, f)
+	b.Throttle = &Throttle{Path: a.Throttle.Path}
+	b.ThrottleScope = "account-b"
+	if _, err := b.Do(context.Background(), Request{Method: "GET", Path: "/me"}); err != nil {
+		t.Fatalf("b must not inherit a's throttle: %v", err)
+	}
+	a2, _ := client(t, f)
+	a2.Throttle = &Throttle{Path: a.Throttle.Path}
+	a2.ThrottleScope = "account-a"
+	n := f.count()
+	if asErr(t, mustErr(a2.Do(context.Background(), Request{Method: "GET", Path: "/me"}))).Kind != KindRateLimited || f.count() != n {
+		t.Fatal("a fails fast")
+	}
+	if active := a.Throttle.Active(); len(active) != 1 {
+		t.Fatalf("one key: %v", active)
+	} else {
+		for k := range active {
+			if k != "account-a|me" {
+				t.Fatalf("key %q", k)
+			}
+		}
+	}
+}
+
+func TestTransportMessageHasNoQuery(t *testing.T) {
+	var hits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		hj, _ := w.(http.Hijacker)
+		conn, _, _ := hj.Hijack()
+		conn.Close()
+	}))
+	defer srv.Close()
+	c, _ := client(t, &fake{srv: srv})
+	e := asErr(t, mustErr(c.Do(context.Background(), Request{Method: "GET", Path: "/me/messages",
+		Query: map[string][]string{"$search": {"secret words"}}})))
+	if strings.Contains(e.Message, "secret") || strings.Contains(e.Message, "search") || strings.Contains(e.Message, "127.0.0.1") {
+		t.Fatalf("message leaks the URL: %q", e.Message)
+	}
+}
+
+func TestRedactionInDetailsAndLocation(t *testing.T) {
+	f := newFake(t, func(n int, w http.ResponseWriter, r *http.Request) {
+		if n == 1 {
+			graphErr2(w, 400, "ErrorInvalidRecipients", "Recipient someone@example.com is invalid")
+			return
+		}
+		http.Redirect(w, r, "https://elsewhere.example.com/path?token=abc", http.StatusFound)
+	})
+	c, _ := client(t, f)
+	e := asErr(t, mustErr(c.Do(context.Background(), Request{Method: "GET", Path: "/me"})))
+	raw, _ := json.Marshal(e.Details)
+	if strings.Contains(string(raw), "someone@example.com") || !strings.Contains(string(raw), "ErrorInvalidRecipients") {
+		t.Fatalf("details %s", raw)
+	}
+	e = asErr(t, mustErr(c.Do(context.Background(), Request{Method: "GET", Path: "/me"})))
+	if strings.Contains(e.Message, "token=abc") || !strings.Contains(e.Message, "elsewhere.example.com/path") {
+		t.Fatalf("location %q", e.Message)
+	}
+}
+
+func graphErr2(w http.ResponseWriter, status int, code, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": code, "message": msg}})
+}
+
+func TestUserinfoRefused(t *testing.T) {
+	if CheckBase("en", "https://user:pw@example.com", "example.com", false) == nil {
+		t.Fatal("userinfo in base")
+	}
+	c := &Client{BaseURL: "http://user:pw@127.0.0.1:1", Proxy: true, Lang: "en"}
+	if e := asErr(t, mustErr(c.Do(context.Background(), Request{Method: "GET", Path: "/me"}))); e.Kind != KindUsage || strings.Contains(e.Message, "pw") {
+		t.Fatalf("proxy userinfo: %v", e)
+	}
 }

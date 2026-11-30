@@ -381,4 +381,12 @@ var catalog = map[string]map[string]string{
 		EN: "unknown command %q for %s; available: %s",
 		DE: "unbekannter Befehl %q für %s; verfügbar: %s",
 	},
+	"api.userinfo": {
+		EN: "a base URL must not contain a user name or password",
+		DE: "eine Basis-URL darf keinen Benutzernamen und kein Passwort enthalten",
+	},
+	"api.unsafe_path": {
+		EN: "the path must not contain '#', backslashes, encoded slashes or '.'/'..' segments",
+		DE: "der Pfad darf weder '#', Backslashes, kodierte Schrägstriche noch '.'/'..'-Segmente enthalten",
+	},
 }
