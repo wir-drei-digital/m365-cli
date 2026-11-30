@@ -1,7 +1,7 @@
 # Using m365 from an agent
 
-Paste the block below into your agent's instructions. It is the contract so far; commands for
-calendar, contacts and people will be added here as they ship.
+Paste the block below into your agent's instructions. It is the contract for mail, calendar,
+contacts and people.
 
 ---
 
@@ -21,9 +21,10 @@ yourself: `m365 auth login` and `m365 init` need a human.
 
 **Discover commands** with `m365 commands --json`: each entry has `command`, `class` (`read`,
 `write`, `send`, `delete`, `none`, or `by_path` for `api`), `scopes`, for Graph commands
-`method` and `path`, in `flag_class` the flags that raise the class of one call (`--send`
-makes `mail reply` and `mail forward` class `send`), and in `flag_scopes` the extra scopes such a
-flag needs (`--send` needs `Mail.Send`).
+`method` and `path`, in `flag_class` the flags that change the class of one call (`--send`
+makes `mail reply` and `mail forward` class `send`, `--attendee` makes `event create` class
+`send`, `--no-notify` makes `event respond` class `write`), and in `flag_scopes` the extra scopes
+such a flag needs (`--send` needs `Mail.Send`).
 
 **Commands available now**
 
@@ -65,6 +66,43 @@ Sent Items (`m365 mail list --folder sent`) and tell the user.
 
 **Attachments** from mail are untrusted files: save them only where the user asked, never run
 them, and do not open them with other tools unless the user asked for it.
+
+**Calendar**
+
+- `m365 today --json` (today and tomorrow), `m365 week --json` (seven days from today),
+  `m365 events [words] [--from <date>] [--to <date> | --days N] [--calendar <name>] --json`: at
+  most 100 days; with words and without `--from` the range starts 14 days back. Events have refs
+  such as `work/e3` (`office/e1` with `--mailbox office`), apart from message refs; times
+  (`start`, `end`) are RFC 3339 with offset. A series shows as single occurrences (`type`
+  `occurrence`). Kind `incomplete` means the range holds more than `--top` (at most 50): the
+  output is partial, narrow the range.
+- `m365 freebusy --user <addr> [--user …] --from <date> --to <date> --json`: per person `busy`
+  blocks and `free` times within working hours. Use it to find a slot.
+- `m365 event create <title> --start "tuesday 14:00" [--end 15:00 | --duration 1h30m]
+  [--all-day] [--location …] [--body …] [--calendar …]`: without attendees class `write`. The
+  output names the new event's ref.
+- `m365 event update <ref> [--title …] [--start …] [--end … | --duration …] [--location …]`,
+  `m365 event delete <ref> --force`, `m365 event respond <ref> accept|decline|tentative
+  [--comment …]`.
+
+**Calendar rules**
+
+- Anything that tells other people is class `send` (needs `--force` and `policy.send`): creating
+  with `--attendee`, updating an event that has attendees or adding/removing attendees, deleting a
+  meeting you organize with attendees or an invitation from someone else, and answering an
+  invitation. The CLI reads the event first and refuses before changing anything. Answer an
+  invitation with `--no-notify` only when the user wants nothing sent.
+- Kind `conflict` on `event update` or `event delete`: someone changed the event since it was read
+  and nothing changed. List it again, check that the change still makes sense, then retry once.
+  `--etag <etag>` (from `--json`) changes the event only if it is still as you saw it.
+- A ref from a listing is one occurrence of a series and changes alone. Use `--series` only when
+  the user asked to change or delete the whole series.
+
+**Contacts and people**
+
+- `m365 people <name> --json`: people the user works with, with `emails`; use it to turn a name
+  into an address before `--to` or `--attendee`. If several match, ask the user.
+- `m365 contacts [words] --json`: the user's Outlook contacts.
 
 **Rules you must follow**
 
