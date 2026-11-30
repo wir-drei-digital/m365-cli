@@ -2,7 +2,9 @@
 
 // Source: https://raw.githubusercontent.com/unicode-org/cldr/release-47/common/supplemental/windowsZones.xml
 // CLDR release-47, windowsZones otherVersion 7e11800, typeVersion 2021a; territory "001" entries.
-// Copyright © 1991-2013 Unicode, Inc. Unicode License: https://www.unicode.org/copyright.html
+// Copyright © 2004-2025 Unicode, Inc. Licensed under the Unicode License v3
+// (SPDX-License-Identifier: Unicode-3.0); the full text is in LICENSES/Unicode-3.0.txt,
+// see THIRD_PARTY_NOTICES.md.
 
 package tz
 

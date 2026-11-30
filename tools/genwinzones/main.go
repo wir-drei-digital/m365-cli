@@ -82,7 +82,9 @@ func main() {
 	fmt.Fprintf(&b, "// Source: %s\n", src)
 	fmt.Fprintf(&b, "// CLDR %s, windowsZones otherVersion %s, typeVersion %s; territory \"001\" entries.\n",
 		*release, doc.MapTimezones.OtherVersion, doc.MapTimezones.TypeVersion)
-	fmt.Fprintf(&b, "// Copyright © 1991-2013 Unicode, Inc. Unicode License: https://www.unicode.org/copyright.html\n\n")
+	fmt.Fprintf(&b, "// Copyright © 2004-2025 Unicode, Inc. Licensed under the Unicode License v3\n")
+	fmt.Fprintf(&b, "// (SPDX-License-Identifier: Unicode-3.0); the full text is in LICENSES/Unicode-3.0.txt,\n")
+	fmt.Fprintf(&b, "// see THIRD_PARTY_NOTICES.md.\n\n")
 	fmt.Fprintf(&b, "package tz\n\n")
 	fmt.Fprintf(&b, "// windowsZones maps Windows time zone names to IANA names.\n")
 	fmt.Fprintf(&b, "var windowsZones = map[string]string{\n")

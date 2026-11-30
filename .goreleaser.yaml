@@ -36,10 +36,20 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
+    files:
+      - LICENSE
+      - README.md
+      - THIRD_PARTY_NOTICES.md
+      - LICENSES/Unicode-3.0.txt
   - id: m365-proxyonly
     ids: [m365-proxyonly]
     formats: [tar.gz]
     name_template: "{{ .ProjectName }}-proxyonly_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - THIRD_PARTY_NOTICES.md
+      - LICENSES/Unicode-3.0.txt
 
 checksum:
   name_template: checksums.txt

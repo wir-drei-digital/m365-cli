@@ -489,4 +489,7 @@ scan in CI enforce it. Use invented values such as `00000000-0000-0000-0000-0000
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The binary contains the Windows time zone table of Unicode CLDR
+(release-47, `windowsZones.xml`) under the Unicode License v3; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LICENSES/Unicode-3.0.txt](LICENSES/Unicode-3.0.txt).
+Release archives include both files next to `LICENSE`.
