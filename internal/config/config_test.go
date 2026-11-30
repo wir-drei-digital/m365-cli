@@ -109,7 +109,7 @@ func TestResolveEnvPrecedence(t *testing.T) {
 	r, err = Resolve(envMap(map[string]string{
 		"M365_CONFIG": p, "M365_MODE": "proxy", "M365_URL": "http://proxy:8080",
 		"M365_ACCOUNT": "private", "M365_READ_ONLY": "1", "M365_LANG": "de_CH.UTF-8",
-		"M365_CLIENT_ID": "00000000-0000-0000-0000-00000000000b",
+		"M365_CLIENT_ID":      "00000000-0000-0000-0000-00000000000b",
 		"M365_GRAPH_BASE_URL": "http://127.0.0.1:9/", "M365_ALLOW_CUSTOM_BASE": "1",
 		"M365_AUTHORITY_HOST": "http://127.0.0.1:8",
 	}))

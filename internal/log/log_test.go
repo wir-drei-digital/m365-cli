@@ -13,7 +13,7 @@ func TestRedact(t *testing.T) {
 		"token " + jwt + " end":                 "token [jwt] end",
 		"/users/office@example.com/messages":    "/users/[address]/messages",
 		"/users/office%40example.com/messages":  "/users/[address]/messages",
-		"plain text": "plain text",
+		"plain text":                            "plain text",
 	}
 	for in, want := range cases {
 		if got := Redact(in); got != want {
