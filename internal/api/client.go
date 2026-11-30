@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/wir-drei-digital/m365-cli/internal/i18n"
@@ -72,6 +73,13 @@ type Request struct {
 	Prefer []string
 	// Headers are extra headers; Authorization and Prefer are the client's.
 	Headers http.Header
+	// Sink, when set, receives a successful (2xx) body as it streams in,
+	// instead of Response.Body. The per-attempt timeout then counts from
+	// the last progress (no data for that long ends the attempt), not from
+	// the start, and MaxBody (if > 0) is enforced while reading. A GET that
+	// already wrote bytes to the sink is not retried.
+	Sink    io.Writer
+	MaxBody int64
 }
 
 // Response is a successful (2xx) answer.
@@ -79,7 +87,20 @@ type Response struct {
 	Status int
 	Header http.Header
 	Body   []byte
+	// Written is the number of bytes streamed to Request.Sink.
+	Written int64
 }
+
+// streamError is a failure while streaming a body to a sink.
+type streamError struct {
+	written int64
+	stalled bool
+	write   bool
+	err     error
+}
+
+func (e *streamError) Error() string { return e.err.Error() }
+func (e *streamError) Unwrap() error { return e.err }
 
 func (c *Client) t(key string, a ...any) string { return i18n.T(c.Lang, key, a...) }
 
@@ -233,7 +254,16 @@ func (c *Client) attempt(ctx context.Context, r Request) (*Response, error) {
 	if timeout == 0 {
 		timeout = 30 * time.Second
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	var cancel context.CancelFunc
+	var idle *time.Timer
+	var stalled atomic.Bool
+	if r.Sink != nil {
+		ctx, cancel = context.WithCancel(ctx)
+		idle = time.AfterFunc(timeout, func() { stalled.Store(true); cancel() })
+		defer idle.Stop()
+	} else {
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+	}
 	defer cancel()
 
 	u := strings.TrimRight(c.BaseURL, "/") + r.Path
@@ -283,12 +313,50 @@ func (c *Client) attempt(ctx context.Context, r Request) (*Response, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if r.Sink != nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		n, err := c.stream(r, resp.Body, idle, timeout, &stalled)
+		c.Log.Request(r.Method, r.Path, resp.StatusCode, time.Since(start))
+		if err != nil {
+			return nil, err
+		}
+		return &Response{Status: resp.StatusCode, Header: resp.Header, Written: n}, nil
+	}
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
 	}
 	c.Log.Request(r.Method, r.Path, resp.StatusCode, time.Since(start))
 	return &Response{Status: resp.StatusCode, Header: resp.Header, Body: raw}, nil
+}
+
+// stream copies a body to r.Sink, resetting the idle timer on every bit of
+// progress and stopping one byte past MaxBody.
+func (c *Client) stream(r Request, body io.Reader, idle *time.Timer, timeout time.Duration, stalled *atomic.Bool) (int64, error) {
+	src := body
+	if r.MaxBody > 0 {
+		src = io.LimitReader(body, r.MaxBody+1)
+	}
+	buf := make([]byte, 64<<10)
+	var n int64
+	for {
+		k, rerr := src.Read(buf)
+		if k > 0 {
+			idle.Reset(timeout)
+			if r.MaxBody > 0 && n+int64(k) > r.MaxBody {
+				return n, New(KindRefused, c.t("api.body_too_large", r.Method, log.ShortPath(r.Path), r.MaxBody>>20))
+			}
+			if _, werr := r.Sink.Write(buf[:k]); werr != nil {
+				return n, &streamError{written: n, write: true, err: werr}
+			}
+			n += int64(k)
+		}
+		if rerr == io.EOF {
+			return n, nil
+		}
+		if rerr != nil {
+			return n, &streamError{written: n, stalled: stalled.Load(), err: rerr}
+		}
+	}
 }
 
 // Do sends a request under the guardrails and the retry policy. The returned
@@ -347,6 +415,19 @@ func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 			var apiErr *Error
 			if errors.As(err, &apiErr) {
 				return nil, apiErr
+			}
+			var se *streamError
+			if errors.As(err, &se) {
+				switch {
+				case se.write:
+					return nil, New(KindUsage, c.t("api.sink_failed", log.Redact(se.err.Error())))
+				case se.stalled:
+					return nil, New(KindTransport, c.t("api.download_stalled", r.Method, path, se.written))
+				case se.written > 0:
+					// Retrying would fetch everything again; leave that
+					// decision to the caller.
+					return nil, New(KindTransport, c.t("api.download_interrupted", r.Method, path, se.written, transportMessage(se.err)))
+				}
 			}
 			msg := transportMessage(err)
 			if read || presend(err) {

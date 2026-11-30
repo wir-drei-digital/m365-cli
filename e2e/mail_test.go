@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/wir-drei-digital/m365-cli/internal/testfake"
@@ -265,7 +266,7 @@ func TestMailRead(t *testing.T) {
 }
 
 func TestMailAttachments(t *testing.T) {
-	e, _, _ := mailEnv(t)
+	e, g, _ := mailEnv(t)
 	expectOK(t, e.run("mail", "list"))
 	r := e.run("mail", "attachment", "work/2")
 	expectOK(t, r)
@@ -319,6 +320,31 @@ func TestMailAttachments(t *testing.T) {
 	expectErr(t, e.run("mail", "attachment", "work/2", "9"), 2, "usage")
 	expectErr(t, e.run("mail", "attachment", "work/2", "0"), 2, "usage")
 	expectErr(t, e.run("mail", "attachment", "work/2", "1", "--output", filepath.Join(dir, "no", "such", "x")), 2, "usage")
+
+	// A download that breaks off leaves nothing behind and is not retried.
+	fresh := t.TempDir()
+	var cuts atomic.Int32
+	g.SetHandler(func(w http.ResponseWriter, r *http.Request) bool {
+		if !strings.HasSuffix(r.URL.Path, "/$value") {
+			return false
+		}
+		cuts.Add(1)
+		w.Header().Set("Content-Length", "1000")
+		w.WriteHeader(200)
+		w.Write([]byte("partial"))
+		w.(http.Flusher).Flush()
+		hj, _ := w.(http.Hijacker)
+		conn, _, _ := hj.Hijack()
+		conn.Close()
+		return true
+	})
+	expectErr(t, e.run("mail", "attachment", "work/2", "1", "--output", fresh), 1, "transport")
+	if entries, _ := os.ReadDir(fresh); len(entries) != 0 || cuts.Load() != 1 {
+		t.Fatalf("left %d files after %d attempts", len(entries), cuts.Load())
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 4 {
+		t.Fatalf("no temp files: %d entries", len(entries))
+	}
 }
 
 func TestMailDraftWithAttachments(t *testing.T) {

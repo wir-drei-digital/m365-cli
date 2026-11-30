@@ -414,6 +414,24 @@ var catalog = map[string]map[string]string{
 		DE: "Der Schlüsselbund des Systems nimmt hier nichts auf; die Anmeldung liegt stattdessen in einer 0600-Datei: %s",
 	},
 
+	// api: streamed downloads
+	"api.body_too_large": {
+		EN: "%s %s: the answer is larger than %d MB; it was not kept",
+		DE: "%s %s: die Antwort ist grösser als %d MB; sie wurde nicht behalten",
+	},
+	"api.download_interrupted": {
+		EN: "%s %s: the download broke off after %d bytes (%s); nothing was kept, safe to retry",
+		DE: "%s %s: der Download brach nach %d Bytes ab (%s); nichts wurde behalten, ein neuer Versuch ist unbedenklich",
+	},
+	"api.download_stalled": {
+		EN: "%s %s: no data arrived for too long after %d bytes; nothing was kept, safe to retry",
+		DE: "%s %s: nach %d Bytes kamen zu lange keine Daten mehr; nichts wurde behalten, ein neuer Versuch ist unbedenklich",
+	},
+	"api.sink_failed": {
+		EN: "cannot write the download: %s",
+		DE: "der Download kann nicht geschrieben werden: %s",
+	},
+
 	// api: upload sessions
 	"api.upload_throttled": {
 		EN: "PUT %s: the upload was throttled by Microsoft 365; try again later",
@@ -440,10 +458,6 @@ var catalog = map[string]map[string]string{
 	"mail.attach_unreadable": {
 		EN: "cannot read the file to attach: %s",
 		DE: "die anzuhängende Datei kann nicht gelesen werden: %s",
-	},
-	"mail.attachment_too_big": {
-		EN: "the attachment has %d bytes, more than the limit of %d MB; nothing was written",
-		DE: "der Anhang hat %d Bytes, mehr als die Grenze von %d MB; nichts wurde geschrieben",
 	},
 	"mail.bad_attachment_number": {
 		EN: "the attachment number must be 1 or more, got %q; `m365 mail attachment <ref>` lists them",

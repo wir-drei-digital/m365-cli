@@ -196,7 +196,9 @@ m365 mail attachment work/2 1 --output ~/Downloads/ --overwrite
 Names from the mail are sanitized (no directories, no `..`, no control characters, no reserved
 Windows names, no leading dot), so a file always lands directly in the target directory. An
 existing file is only replaced with `--overwrite`. Files are written `0600`. Attached messages are
-saved as `.eml`; link attachments print their link. At most 150 MB.
+saved as `.eml`; link attachments print their link. At most 150 MB. Downloads stream into a
+temporary file next to the target; a download stops only when no data arrives for 30 seconds,
+and one that breaks off or passes the limit leaves nothing behind.
 
 **Drafts first.** Writing commands save drafts; a human (or an agent the human told to) sends.
 

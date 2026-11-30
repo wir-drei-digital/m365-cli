@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -548,58 +549,75 @@ func (s *mailSession) saveAttachment(cmd *cobra.Command, id string, at attachmen
 	if _, err := os.Lstat(target); err == nil && !overwrite {
 		return api.New(api.KindRefused, a.t("mail.file_exists", target))
 	}
-	resp, err := s.do("GET", msgPath(id)+"/attachments/"+url.PathEscape(at.ID)+"/$value", nil, nil)
+	n, err := s.download(msgPath(id)+"/attachments/"+url.PathEscape(at.ID)+"/$value", target, overwrite)
 	if err != nil {
 		return err
-	}
-	if len(resp.Body) > maxAttachTotal {
-		return api.New(api.KindRefused, a.t("mail.attachment_too_big", len(resp.Body), maxAttachTotal>>20))
-	}
-	if err := writeNew(target, resp.Body, overwrite); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			return api.New(api.KindRefused, a.t("mail.file_exists", target))
-		}
-		return api.New(api.KindUsage, a.t("mail.write_failed", target, err.Error()))
 	}
 	if wantJSON(cmd) {
 		return a.printJSON(struct {
 			Name  string `json:"name"`
 			Kind  string `json:"kind"`
 			Path  string `json:"path"`
-			Bytes int    `json:"bytes"`
-		}{at.Name, at.Kind, target, len(resp.Body)})
+			Bytes int64  `json:"bytes"`
+		}{at.Name, at.Kind, target, n})
 	}
-	a.println("%s", a.t("mail.saved", target, len(resp.Body)))
+	a.println("%s", a.t("mail.saved", target, n))
 	return nil
 }
 
-// writeNew writes data to path: without overwrite only if the file does
-// not exist yet (O_EXCL, so a race cannot clobber a file either); with
-// overwrite via a temp file and rename.
-func writeNew(path string, data []byte, overwrite bool) error {
-	if !overwrite {
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if err != nil {
-			return err
-		}
-		if _, err := f.Write(data); err != nil {
-			f.Close()
-			os.Remove(path)
-			return err
-		}
-		return f.Close()
+// download streams a GET into a temp file next to target (so a broken or
+// oversized download leaves nothing behind), then puts it in place: without
+// overwrite only if target still does not exist, with overwrite by rename.
+func (s *mailSession) download(path, target string, overwrite bool) (int64, error) {
+	a := s.a
+	tmp, err := os.CreateTemp(filepath.Dir(target), ".m365-download-*")
+	if err != nil {
+		return 0, api.New(api.KindUsage, a.t("mail.write_failed", target, err.Error()))
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".m365-*")
+	defer os.Remove(tmp.Name())
+	resp, err := s.c.Do(s.ctx, api.Request{Method: "GET", Path: s.mb.prefix() + path, Sink: tmp, MaxBody: maxAttachTotal})
+	if cerr := tmp.Close(); err == nil && cerr != nil {
+		return 0, api.New(api.KindUsage, a.t("mail.write_failed", target, cerr.Error()))
+	}
+	if err != nil {
+		return 0, err
+	}
+	if err := placeFile(tmp.Name(), target, overwrite); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return 0, api.New(api.KindRefused, a.t("mail.file_exists", target))
+		}
+		return 0, api.New(api.KindUsage, a.t("mail.write_failed", target, err.Error()))
+	}
+	return resp.Written, nil
+}
+
+// placeFile moves the finished temp file to target. Without overwrite a
+// hard link does it atomically and fails if target exists; where links are
+// not available, an O_EXCL create and a copy take over.
+func placeFile(tmp, target string, overwrite bool) error {
+	if overwrite {
+		return os.Rename(tmp, target)
+	}
+	err := os.Link(tmp, target)
+	if err == nil || errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	if _, serr := os.Lstat(target); serr == nil {
+		return fs.ErrExist
+	}
+	src, err := os.Open(tmp)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
+	defer src.Close()
+	dst, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
 		return err
 	}
-	if err := tmp.Close(); err != nil {
+	if _, err := io.Copy(dst, src); err != nil {
+		dst.Close()
+		os.Remove(target)
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	return dst.Close()
 }
