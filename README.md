@@ -300,6 +300,9 @@ m365 event respond work/e2 accept --comment "See you there" --force
 m365 event respond work/e2 tentative --no-notify          # only your calendar, nothing is sent
 ```
 
+`decline` removes the event from your calendar (Outlook moves it to Deleted Items); with
+`--no-notify` the organizer is not told, and `--comment` is refused because it would reach no one.
+
 Times are in the configured timezone. Without `--end` or `--duration` an event lasts an hour
 (all day: one day). Creating reads the event back and prints its ref and times as stored.
 

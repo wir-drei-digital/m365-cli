@@ -636,6 +636,11 @@ func TestEventRespond(t *testing.T) {
 	expectErr(t, e.run("event", "respond", "work/e2", "accept"), 2, "refused")
 	expectErr(t, e.run("event", "respond", "work/e2", "accept", "--force"), 2, "refused")
 	expectErr(t, e.run("event", "respond", "work/e2", "maybe"), 2, "usage")
+	// A comment without notification would reach no one.
+	m := expectErr(t, e.run("event", "respond", "work/e2", "accept", "--no-notify", "--comment", "x"), 2, "usage")
+	if !strings.Contains(m["error"].(string), "--comment") {
+		t.Fatal(m["error"])
+	}
 	if len(g.Requests()) != before {
 		t.Fatal("refusals sent requests")
 	}

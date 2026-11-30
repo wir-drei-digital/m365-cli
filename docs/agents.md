@@ -93,7 +93,9 @@ them, and do not open them with other tools unless the user asked for it.
   with `--attendee`, updating an event that has attendees or adding/removing attendees, deleting a
   meeting you organize with attendees or an invitation from someone else, and answering an
   invitation. The CLI reads the event first and refuses before changing anything. Answer an
-  invitation with `--no-notify` only when the user wants nothing sent.
+  invitation with `--no-notify` only when the user wants nothing sent (then without `--comment`).
+  `decline` removes the event from the user's calendar; with `--no-notify` the organizer is not
+  told.
 - Kind `conflict` on `event update` or `event delete`: someone changed the event since it was read
   and nothing changed. List it again, check that the change still makes sense, then retry once.
   `--etag <etag>` (from `--json`) changes or deletes the event only if it is still as you saw it.

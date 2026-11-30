@@ -506,7 +506,9 @@ func (a *app) eventRespondCommand() *cobra.Command {
 		Short: lookupSpec("event respond").Summary,
 		Long: "Answer an invitation. The answer goes to the organizer: class send, needs --force and\n" +
 			"policy.send. With --no-notify only your calendar changes and nothing is sent (class\n" +
-			"write).",
+			"write); --comment then has no one to reach and is refused.\n\n" +
+			"decline removes the event from your calendar (Outlook moves it to Deleted Items); with\n" +
+			"--no-notify the organizer is not told.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			spec := lookupSpec("event respond")
@@ -516,6 +518,9 @@ func (a *app) eventRespondCommand() *cobra.Command {
 				return api.New(api.KindUsage, a.t("event.bad_answer", args[1]))
 			}
 			notify := !flagBool(cmd, "no-notify")
+			if !notify && cmd.Flags().Changed("comment") {
+				return api.New(api.KindUsage, a.t("event.comment_no_notify"))
+			}
 			class, what := respondClass(notify), spec.Command
 			if !notify {
 				what += " --no-notify"
@@ -555,7 +560,7 @@ func (a *app) eventRespondCommand() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().String("comment", "", "a note for the organizer")
+	cmd.Flags().String("comment", "", "a note for the organizer (not with --no-notify)")
 	cmd.Flags().Bool("no-notify", false, "do not send the answer to the organizer (class write)")
 	cmd.Flags().String("mailbox", "", "shared mailbox: an alias from account.<name>.mailboxes, or its address")
 	return cmd

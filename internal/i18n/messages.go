@@ -508,6 +508,10 @@ var catalog = map[string]map[string]string{
 		DE: "gib zwischen 1 und %[2]d Adressen mit --user an, erhalten: %[1]d",
 	},
 	"event.cancelled": {EN: "cancelled", DE: "abgesagt"},
+	"event.comment_no_notify": {
+		EN: "--comment goes to the organizer, and --no-notify sends nothing; drop one of them",
+		DE: "--comment geht an die organisierende Person, und --no-notify sendet nichts; lass eines davon weg",
+	},
 	"event.conflict": {
 		EN: "someone changed the event since it was read; nothing was changed. List it again (`m365 events`) and retry",
 		DE: "jemand hat den Termin seit dem Lesen geändert; nichts wurde geändert. Liste ihn neu auf (`m365 events`) und versuche es nochmals",
