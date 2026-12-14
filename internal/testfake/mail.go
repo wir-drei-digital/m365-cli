@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -45,6 +46,7 @@ type Message struct {
 	Body, UniqueBody, BodyType string
 	ConversationID             string
 	IsDraft                    bool
+	Categories                 []string
 	// Comment is what createReply/createForward received.
 	Comment     string
 	Attachments []*Attachment
@@ -66,8 +68,14 @@ type Chunk struct {
 }
 
 type mailbox struct {
-	folders  []Folder
-	messages []*Message
+	folders    []Folder
+	messages   []*Message
+	categories []Category
+}
+
+// Category is a master category: a name and a preset colour.
+type Category struct {
+	Name, Color string
 }
 
 // DefaultFolders are the well-known folders every fake mailbox has.
@@ -301,6 +309,49 @@ func (g *Graph) serveFolder(w http.ResponseWriter, r *http.Request, mb *mailbox,
 	return true
 }
 
+var fromFilterRe = regexp.MustCompile(`from/emailAddress/address eq '((?:[^']|'')*)'`)
+
+// AddMessages adds messages to mailbox key (folder inbox when unset).
+func (g *Graph) AddMessages(key string, msgs ...Message) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	mb := g.mail[strings.ToLower(key)]
+	for i := range msgs {
+		m := msgs[i]
+		if m.Folder == "" {
+			m.Folder = "folder-inbox"
+		}
+		mb.messages = append(mb.messages, &m)
+	}
+}
+
+// RemoveMessage drops a message, as if it was deleted elsewhere.
+func (g *Graph) RemoveMessage(key, id string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	mb := g.mail[strings.ToLower(key)]
+	for i, m := range mb.messages {
+		if m.ID == id {
+			mb.messages = append(mb.messages[:i], mb.messages[i+1:]...)
+			return
+		}
+	}
+}
+
+// SetCategories sets the master categories of mailbox key.
+func (g *Graph) SetCategories(key string, cs ...Category) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.mail[strings.ToLower(key)].categories = cs
+}
+
+// Categories returns the master categories of mailbox key.
+func (g *Graph) Categories(key string) []Category {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return append([]Category(nil), g.mail[strings.ToLower(key)].categories...)
+}
+
 // Folders returns copies of the folders of mailbox key.
 func (g *Graph) Folders(key string) []Folder {
 	g.mu.Lock()
@@ -362,6 +413,8 @@ func messageJSON(m *Message, withBody bool) map[string]any {
 		"hasAttachments": hasRealAttachments(m), "conversationId": m.ConversationID,
 		"internetMessageId": "<" + m.ID + "@example.com>",
 		"isDraft":           m.IsDraft,
+		"parentFolderId":    m.Folder,
+		"categories":        append([]string{}, m.Categories...),
 	}
 	if m.From != "" {
 		v["from"] = map[string]any{"emailAddress": map[string]string{"name": m.FromName, "address": m.From}}
@@ -436,6 +489,32 @@ func (g *Graph) serveMail(w http.ResponseWriter, r *http.Request, body []byte) b
 		g.listMessages(w, mb, f.ID, q)
 	case segs[0] == "mailFolders" && !(len(segs) == 3 && segs[2] == "messages"):
 		return g.serveFolder(w, r, mb, segs[1:], body)
+	case len(segs) == 2 && segs[0] == "outlook" && segs[1] == "masterCategories" && r.Method == "GET":
+		vals := []map[string]any{}
+		for _, c := range mb.categories {
+			vals = append(vals, map[string]any{"id": "cat-" + c.Name, "displayName": c.Name, "color": c.Color})
+		}
+		writeJSON(w, 200, map[string]any{"value": vals})
+	case len(segs) == 2 && segs[0] == "outlook" && segs[1] == "masterCategories" && r.Method == "POST":
+		var in struct {
+			DisplayName string `json:"displayName"`
+			Color       string `json:"color"`
+		}
+		if json.Unmarshal(body, &in) != nil || in.DisplayName == "" {
+			graphError(w, 400, "ErrorInvalidRequest")
+			return true
+		}
+		for _, c := range mb.categories {
+			if strings.EqualFold(c.Name, in.DisplayName) {
+				graphError(w, 409, "ErrorDuplicateCategory")
+				return true
+			}
+		}
+		if in.Color == "" {
+			in.Color = "none"
+		}
+		mb.categories = append(mb.categories, Category{in.DisplayName, in.Color})
+		writeJSON(w, 201, map[string]any{"id": "cat-" + in.DisplayName, "displayName": in.DisplayName, "color": in.Color})
 	case len(segs) == 1 && segs[0] == "messages" && r.Method == "GET":
 		g.listMessages(w, mb, "", q)
 	case len(segs) == 1 && segs[0] == "messages" && r.Method == "POST":
@@ -535,6 +614,28 @@ func (g *Graph) listMessages(w http.ResponseWriter, mb *mailbox, folderID string
 		}
 		since = t
 	}
+	// Like real Graph for messages, the fake has no endswith, contains or
+	// lambda operators in $filter.
+	for _, fn := range []string{"endswith(", "contains(", "startswith(", "/any(", "not("} {
+		if strings.Contains(filter, fn) {
+			graphError(w, 400, "ErrorInvalidUrlQueryFilter")
+			return
+		}
+	}
+	var before time.Time
+	if i := strings.Index(filter, "receivedDateTime lt "); i >= 0 {
+		f := strings.Fields(filter[i+len("receivedDateTime lt "):])
+		t, err := time.Parse(time.RFC3339, f[0])
+		if err != nil {
+			graphError(w, 400, "ErrorInvalidUrlQuery")
+			return
+		}
+		before = t
+	}
+	froms := map[string]bool{}
+	for _, m := range fromFilterRe.FindAllStringSubmatch(filter, -1) {
+		froms[strings.ToLower(strings.ReplaceAll(m[1], "''", "'"))] = true
+	}
 	unread := strings.Contains(filter, "isRead eq false")
 	words := strings.ToLower(strings.Trim(search, `"`))
 	var hits []*Message
@@ -546,6 +647,12 @@ func (g *Graph) listMessages(w http.ResponseWriter, mb *mailbox, folderID string
 			continue
 		}
 		if !since.IsZero() && m.Received.Before(since) {
+			continue
+		}
+		if !before.IsZero() && !m.Received.Before(before) {
+			continue
+		}
+		if len(froms) > 0 && !froms[strings.ToLower(m.From)] {
 			continue
 		}
 		if words != "" && !strings.Contains(strings.ToLower(m.Subject+" "+m.Body), words) {
@@ -565,10 +672,20 @@ func (g *Graph) listMessages(w http.ResponseWriter, mb *mailbox, folderID string
 	if v := q.Get("$top"); v != "" {
 		top, _ = strconv.Atoi(v)
 	}
+	skip, _ := strconv.Atoi(q.Get("$skip"))
+	if skip > len(hits) {
+		skip = len(hits)
+	}
+	hits = hits[skip:]
 	out := map[string]any{}
 	if len(hits) > top {
 		hits = hits[:top]
-		out["@odata.nextLink"] = "https://graph.example.com/next"
+		next := url.Values{}
+		for k, v := range q {
+			next[k] = v
+		}
+		next.Set("$skip", strconv.Itoa(skip+top))
+		out["@odata.nextLink"] = "https://graph.example.com/next?" + next.Encode()
 	}
 	vals := []map[string]any{}
 	for _, m := range hits {
@@ -588,10 +705,14 @@ func (g *Graph) serveMessage(w http.ResponseWriter, r *http.Request, mb *mailbox
 			Flag   *struct {
 				FlagStatus string `json:"flagStatus"`
 			} `json:"flag"`
+			Categories *[]string `json:"categories"`
 		}
 		if json.Unmarshal(body, &in) != nil {
 			graphError(w, 400, "ErrorInvalidRequest")
 			return
+		}
+		if in.Categories != nil {
+			m.Categories = append([]string{}, (*in.Categories)...)
 		}
 		if in.IsRead != nil {
 			m.IsRead = *in.IsRead

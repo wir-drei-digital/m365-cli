@@ -40,6 +40,7 @@ func (a *app) newRoot() *cobra.Command {
 		a.initCommand(),
 		a.meCommand(),
 		a.mailCommand(),
+		a.categoriesCommand(),
 		a.todayCommand(),
 		a.weekCommand(),
 		a.eventsCommand(),

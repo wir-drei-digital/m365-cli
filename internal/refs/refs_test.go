@@ -191,3 +191,18 @@ func TestInMemoryIndex(t *testing.T) {
 		t.Fatal("memory is per index")
 	}
 }
+
+func TestLookupDoesNotAssign(t *testing.T) {
+	x := &Index{Dir: t.TempDir()}
+	ns := Namespace{Account: "work"}
+	if _, err := x.Assign(context.Background(), ns, []string{"a", "b"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := x.Lookup(ns, []string{"b", "c"})
+	if err != nil || len(got) != 1 || got["b"] != "work/2" {
+		t.Fatalf("%v %v", got, err)
+	}
+	if _, _, err := x.Resolve("work/3", "work"); err != ErrUnknownRef {
+		t.Fatal("lookup assigned")
+	}
+}

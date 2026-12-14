@@ -18,13 +18,16 @@ const (
 	KindIncomplete      = "incomplete"
 	KindRefused         = "refused"
 	KindUsage           = "usage"
+	// KindPartial: a bulk command finished and some items failed; stdout
+	// lists what was done and what failed.
+	KindPartial = "partial"
 )
 
 // Kinds lists every kind (for tests and docs).
 var Kinds = []string{
 	KindAuth, KindConsentRequired, KindForbidden, KindNotFound, KindConflict,
 	KindValidation, KindRateLimited, KindServer, KindTransport, KindOutcomeUnknown,
-	KindIncomplete, KindRefused, KindUsage,
+	KindIncomplete, KindRefused, KindUsage, KindPartial,
 }
 
 // Error is the single error type, shaped for the one-line JSON on stderr:

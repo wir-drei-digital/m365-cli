@@ -38,6 +38,26 @@
       "summary": "Show mode, account, storage, scopes and what is missing (no network)"
     },
     {
+      "command": "categories",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/outlook/masterCategories",
+      "scopes": [
+        "MailboxSettings.ReadWrite"
+      ],
+      "summary": "List the categories of the own mailbox with their colours"
+    },
+    {
+      "command": "categories create",
+      "class": "write",
+      "method": "POST",
+      "path": "/me/outlook/masterCategories",
+      "scopes": [
+        "MailboxSettings.ReadWrite"
+      ],
+      "summary": "Add a category with a colour to the own mailbox"
+    },
+    {
       "command": "commands",
       "class": "none",
       "scopes": [],
@@ -154,6 +174,17 @@
       "summary": "Interactive setup; needs a terminal"
     },
     {
+      "command": "mail archive",
+      "class": "write",
+      "method": "POST",
+      "path": "/me/messages/{id}/move",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "summary": "Move messages to Archive (refs or a selector)"
+    },
+    {
       "command": "mail attachment",
       "class": "read",
       "method": "GET",
@@ -162,6 +193,27 @@
         "Mail.ReadWrite"
       ],
       "summary": "List a message's attachments, or save one"
+    },
+    {
+      "command": "mail categorize",
+      "class": "write",
+      "method": "PATCH",
+      "path": "/me/messages/{id}",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "Add or remove categories on messages (refs or a selector)"
+    },
+    {
+      "command": "mail delete",
+      "class": "delete",
+      "method": "POST",
+      "path": "/me/messages/{id}/move",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "summary": "Move messages to Deleted Items, never a permanent delete"
     },
     {
       "command": "mail draft",
@@ -262,7 +314,7 @@
       "scopes": [
         "Mail.ReadWrite"
       ],
-      "summary": "Mark a message read, unread, flagged or unflagged"
+      "summary": "Mark messages read, unread, flagged or unflagged (refs or a selector)"
     },
     {
       "command": "mail move",
@@ -274,7 +326,7 @@
       ],
       "leaves_mailbox": true,
       "escalates_to": "delete",
-      "summary": "Move a message to another folder"
+      "summary": "Move messages to a folder (refs or a selector); into Deleted Items is class delete"
     },
     {
       "command": "mail read",
@@ -325,6 +377,16 @@
       ],
       "leaves_mailbox": true,
       "summary": "Send a saved draft, or write and send a new message"
+    },
+    {
+      "command": "mail senders",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/mailFolders/{id}/messages",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "Count messages per sender and domain over a selection"
     },
     {
       "command": "me",

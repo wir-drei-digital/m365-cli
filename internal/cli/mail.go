@@ -41,6 +41,10 @@ func (a *app) mailCommand() *cobra.Command {
 		a.mailMoveCommand(),
 		a.mailFoldersCommand(),
 		a.mailFolderCommand(),
+		a.mailArchiveCommand(),
+		a.mailDeleteCommand(),
+		a.mailCategorizeCommand(),
+		a.mailSendersCommand(),
 	)
 	return cmd
 }
@@ -258,6 +262,8 @@ type graphMessage struct {
 	HasAttachments    bool       `json:"hasAttachments"`
 	ConversationID    string     `json:"conversationId"`
 	InternetMessageID string     `json:"internetMessageId"`
+	ParentFolderID    string     `json:"parentFolderId"`
+	Categories        []string   `json:"categories"`
 	Body              *graphBody `json:"body"`
 	UniqueBody        *graphBody `json:"uniqueBody"`
 }

@@ -77,6 +77,11 @@ func TestRegistryMatchesTree(t *testing.T) {
 			}
 			name := strings.TrimSpace(prefix + " " + sub.Name())
 			if sub.HasAvailableSubCommands() {
+				// A group that is also a command of its own (categories,
+				// rules) is in the registry too.
+				if sub.Annotations[annotationRunnable] == "true" {
+					leaves = append(leaves, name)
+				}
 				walk(sub, name)
 				continue
 			}
