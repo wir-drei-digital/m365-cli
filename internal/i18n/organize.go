@@ -6,6 +6,10 @@ var organize = map[string]map[string]string{
 		EN: "%s %s: the batch answer did not include this request; it may or may not have been applied",
 		DE: "%s %s: die Batch-Antwort enthielt diese Anfrage nicht; sie wurde vielleicht ausgeführt, vielleicht nicht",
 	},
+	"api.exists": {
+		EN: "%s %s: this already exists (same name)",
+		DE: "%s %s: das gibt es schon (gleicher Name)",
+	},
 	"api.folder_exists": {
 		EN: "%s %s: a folder with this name already exists there",
 		DE: "%s %s: dort gibt es schon einen Ordner mit diesem Namen",

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -110,7 +111,7 @@ func (c *Client) Batch(ctx context.Context, items []BatchItem) ([]BatchResult, e
 				}
 				read := items[i].Method == http.MethodGet
 				retry := a.Status == 429 || (a.Status == 503 && (h.Get("Retry-After") != "" || read)) ||
-					(a.Status >= 500 && read)
+					(a.Status >= 500 && read) || irresolvable(items[i], a)
 				if retry && attempt < maxAttempts {
 					again = append(again, i)
 					wait = max(wait, retryAfter(h, c.now(), backoff))
@@ -205,4 +206,20 @@ func (c *Client) itemError(it BatchItem, st int, h http.Header, body []byte) *Er
 			Message: c.t("api.outcome_unknown", it.Method, it.URL, "HTTP "+strconv.Itoa(st))}
 	}
 	return c.statusError(r, resp)
+}
+
+// irresolvable reports Exchange's 412 ErrorIrresolvableConflict on a PATCH
+// without If-Match: parallel changes in one batch collide (measured), and
+// such a PATCH sets absolute values, so sending it again is safe.
+func irresolvable(it BatchItem, a batchResponseItem) bool {
+	if a.Status != http.StatusPreconditionFailed || it.Method != http.MethodPatch {
+		return false
+	}
+	for k := range it.Headers {
+		if strings.EqualFold(k, "If-Match") {
+			return false
+		}
+	}
+	var g graphError
+	return json.Unmarshal(a.Body, &g) == nil && g.Error.Code == "ErrorIrresolvableConflict"
 }

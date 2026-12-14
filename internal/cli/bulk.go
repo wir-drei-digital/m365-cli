@@ -60,6 +60,12 @@ func (sel selector) empty() bool {
 // --unread (mark as unread), so it goes without the unread filter.
 func addSelectorFlags(cmd *cobra.Command, unread bool, defaultLimit int) {
 	f := cmd.Flags()
+	// A flag the command registered itself under a selector name (mail mark
+	// --unread) is not a selector flag.
+	own := map[string]bool{}
+	for _, n := range selectorFlags {
+		own[n] = f.Lookup(n) != nil
+	}
 	f.String("in", "", "folder to select from (default inbox); a path like Kunden/Muster")
 	f.StringArray("from", nil, "sender address or @domain (repeatable)")
 	f.String("subject", "", "words the subject contains")
@@ -71,7 +77,7 @@ func addSelectorFlags(cmd *cobra.Command, unread bool, defaultLimit int) {
 	}
 	f.Int("limit", defaultLimit, fmt.Sprintf("most messages one call touches (at most %d)", maxBulkLimit))
 	for _, n := range selectorFlags {
-		if f.Lookup(n) != nil {
+		if f.Lookup(n) != nil && !own[n] {
 			_ = f.SetAnnotation(n, "selector", []string{"1"})
 		}
 	}

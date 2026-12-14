@@ -111,3 +111,54 @@ func TestBatchOuterFailureStops(t *testing.T) {
 		}
 	}
 }
+
+// Exchange answers parallel PATCHes in one batch with 412
+// ErrorIrresolvableConflict (measured in the test tenant). A PATCH without
+// If-Match sets absolute values, so it is sent again; one with If-Match, or
+// another 412, is a conflict.
+func TestBatchRetriesIrresolvableConflict(t *testing.T) {
+	var mu sync.Mutex
+	seen := map[string]int{}
+	f := newFake(t, func(n int, w http.ResponseWriter, r *http.Request) {
+		var in batchReq
+		json.NewDecoder(r.Body).Decode(&in)
+		mu.Lock()
+		var out []map[string]any
+		for _, q := range in.Requests {
+			seen[q.ID]++
+			conflict := map[string]any{"id": q.ID, "status": 412,
+				"body": map[string]any{"error": map[string]string{"code": "ErrorIrresolvableConflict", "message": "invented"}}}
+			switch {
+			case q.ID == "a" && seen[q.ID] == 1, q.ID == "b":
+				out = append(out, conflict)
+			case q.ID == "c":
+				conflict["body"] = map[string]any{"error": map[string]string{"code": "ErrorPreconditionFailed"}}
+				out = append(out, conflict)
+			default:
+				out = append(out, map[string]any{"id": q.ID, "status": 200, "body": map[string]string{"id": q.ID}})
+			}
+		}
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"responses": out})
+	})
+	c, _ := client(t, f)
+	flag := map[string]any{"flag": map[string]string{"flagStatus": "flagged"}}
+	res, err := c.Batch(context.Background(), []BatchItem{
+		{ID: "a", Method: "PATCH", URL: "/me/messages/a", Body: flag},
+		{ID: "b", Method: "PATCH", URL: "/me/messages/b", Body: flag, Headers: map[string]string{"If-Match": "x"}},
+		{ID: "c", Method: "PATCH", URL: "/me/messages/c", Body: flag},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res[0].Err != nil || seen["a"] != 2 {
+		t.Fatalf("a: %+v seen %d", res[0], seen["a"])
+	}
+	if res[1].Err == nil || res[1].Err.Kind != KindConflict || seen["b"] != 1 {
+		t.Fatalf("b: %+v seen %d", res[1], seen["b"])
+	}
+	if res[2].Err == nil || res[2].Err.Kind != KindConflict || seen["c"] != 1 {
+		t.Fatalf("c: %+v seen %d", res[2], seen["c"])
+	}
+}

@@ -672,3 +672,21 @@ func TestMarkFiltersReadState(t *testing.T) {
 		}
 	}
 }
+
+// mail mark --unread is the command's own flag, not the selector's unread
+// filter: marking read mail unread by a selector works.
+func TestMarkUnreadBySelector(t *testing.T) {
+	e, g, _ := mailEnv(t)
+	newsletters(g, 5, "news@example.org")
+	expectOK(t, e.run("mail", "mark", "--from", "news@example.org", "--read"))
+	r := e.run("mail", "mark", "--from", "news@example.org", "--unread", "--json")
+	expectOK(t, r)
+	if done, _, _ := bulkOut(t, r); len(done) != 5 {
+		t.Fatalf("%s", r.stdout)
+	}
+	for _, m := range g.Messages("me") {
+		if m.From == "news@example.org" && m.IsRead {
+			t.Fatalf("%+v", m)
+		}
+	}
+}
