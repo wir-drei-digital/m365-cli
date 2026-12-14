@@ -56,8 +56,46 @@ people are on the event (the CLI reads the event and refuses before changing any
   drafts in the same conversation, your text above the quoted original. The output names the
   draft's `ref`.
 - `m365 mail mark <ref> --read|--unread|--flag|--unflag`, `m365 mail move <ref> --folder <name>`.
+- `m365 mail draft edit <ref> [--to …] [--cc …] [--bcc …] [--subject …] [--body …] [--attach <file>]
+  [--remove-attachment <n>]`: change a saved draft. A given recipient flag replaces that list.
+  `--body` works only on new drafts; on a reply or forward it is refused, because the body holds
+  the quoted original.
 - `--mailbox <alias|address>` works on every mail command for a configured shared mailbox; a ref
   such as `office/3` already carries its mailbox.
+
+**Organizing the mailbox**
+
+Do this in two steps: first propose a structure and a cleanup to the user, then carry it out.
+Later, check now and then whether the folders and rules still fit, and propose changes.
+
+- `m365 mail folders --counts --json`: the folder tree; folders are named by path, such as
+  `Kunden/Muster`. `m365 mail folder create <path> [--parents]`, `rename <path> <name>`,
+  `move <path> --to <parent>`, `delete <path> --force` (moves it to Deleted Items).
+- `m365 mail senders [--in <folder>] [--since …] --json`: who sends the most, by address and
+  domain. Use it to propose folders and rules.
+- Bulk commands: `mail move`, `mail archive`, `mail delete`, `mail categorize --add|--remove|--clear`,
+  `mail mark`. Give refs, or a selector: `--in <folder>`, `--from <address|@domain>`,
+  `--subject`, `--search`, `--before`, `--since`, `--unread` (not on `mail mark`), `--limit`
+  (default 500). Always run
+  `--dry-run` first and show the user the count. One call changes at most `--limit` messages;
+  if `remaining` is not 0, run the same command again. If the result has `continue_before`, add
+  `--before <that value>` to go on with older mail.
+- Deleting is moving to Deleted Items (class `delete`, needs `--force`). Prefer `mail archive`
+  unless the user said to delete. Nothing deletes for good.
+- `m365 categories --json`, `m365 categories create <name> --color <colour>`.
+- `m365 rules --json`: the inbox rules in order, with `forwards`, `forward_to` and `deletes`.
+  `m365 rules show <n> --json` prints one as Graph JSON; edit it and pass it to
+  `rules update <n> --file -`. `rules create --file <rule.json|-> [--create-folders]`,
+  `rules enable|disable <n>`, `rules delete <n> --force`. `moveToFolder` takes a folder path.
+  Run `--dry-run` first: it prints the resolved rule and its `class`.
+- **A rule that forwards or redirects mail is class `send`.** It sends mail out on its own from
+  then on. Never create, change or switch one on unless the user has confirmed exactly this
+  rule and its recipients in this conversation; then it needs `--force` and `policy.send`.
+  Changing only the conditions of a forwarding rule stays `send`. New `actions` replace the old
+  ones whole, so always pass the complete actions.
+  When the result has `warnings`, tell the user what they say. `permanentDelete` is always
+  refused.
+- Rules and categories exist only in the user's own mailbox, not with `--mailbox`.
 
 **Draft first.** Prepare drafts and tell the user the draft's ref; the human sends. Send only
 when the user has explicitly asked you to send exactly this message in this conversation:
@@ -136,6 +174,7 @@ them, and do not open them with other tools unless the user asked for it.
 | `transport`        | Network problem; safe to retry once.                                    |
 | `outcome_unknown`  | A write may have happened. Check the state before repeating it (for sending: look in Sent Items). |
 | `incomplete`       | The list is partial; narrow the query.                                  |
+| `partial`          | A bulk command changed some messages, not all: stdout lists `done` and `failed`. Report it; retry only the failed refs. |
 | `refused`          | A guardrail blocked it; nothing was sent. Tell the user, do not work around it. |
 | `usage`            | The command was wrong. Check `m365 <command> --help`.                   |
 

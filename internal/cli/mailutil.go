@@ -221,23 +221,6 @@ var wellKnownFolders = map[string]string{
 	"junk": "junkemail", "junkemail": "junkemail",
 }
 
-// matchFolder picks the folders whose display name equals name, ignoring
-// case.
-func matchFolder(name string, folders []folderEntry) []folderEntry {
-	var hits []folderEntry
-	for _, f := range folders {
-		if strings.EqualFold(strings.TrimSpace(f.Name), strings.TrimSpace(name)) {
-			hits = append(hits, f)
-		}
-	}
-	return hits
-}
-
-type folderEntry struct {
-	ID   string `json:"id"`
-	Name string `json:"displayName"`
-}
-
 // validID accepts what can be a Graph id: no whitespace, no control
 // characters, not a path.
 func validID(id string) bool {

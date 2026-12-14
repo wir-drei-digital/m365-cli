@@ -17,13 +17,15 @@ const (
 	ScopeMailReadWriteShared = "Mail.ReadWrite.Shared"
 	ScopeCalendarsRWShared   = "Calendars.ReadWrite.Shared"
 	ScopeMailSendShared      = "Mail.Send.Shared"
+	// ScopeMailboxSettingsRW covers inbox rules and the category list.
+	ScopeMailboxSettingsRW = "MailboxSettings.ReadWrite"
 )
 
 // Scopes returns the delegated scopes an account needs, sorted. Sending is
 // requested only with policy.send, and the .Shared scopes only when shared
 // mailboxes are configured. A nil account gets the defaults of a new one.
 func Scopes(a *Account) []string {
-	s := []string{ScopeUserRead, ScopeMailReadWrite, ScopeCalendarsReadWrite, ScopeContactsRead, ScopePeopleRead}
+	s := []string{ScopeUserRead, ScopeMailReadWrite, ScopeMailboxSettingsRW, ScopeCalendarsReadWrite, ScopeContactsRead, ScopePeopleRead}
 	send := a != nil && a.Policy.Send
 	shared := a != nil && len(a.Mailboxes) > 0
 	if send {

@@ -538,6 +538,12 @@ func (c *Client) statusError(r Request, resp *Response) *Error {
 	case st == 404 || st == 410:
 		e.Kind = KindNotFound
 		e.Message = c.t("api.not_found", r.Method, path, st)
+	case st == 409:
+		e.Kind = KindConflict
+		e.Message = c.t("api.exists", r.Method, path)
+		if graphCode(resp) == "ErrorFolderExists" {
+			e.Message = c.t("api.folder_exists", r.Method, path)
+		}
 	case st == 412:
 		e.Kind = KindConflict
 		e.Message = c.t("api.conflict", r.Method, path)

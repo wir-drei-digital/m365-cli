@@ -634,3 +634,20 @@ func TestUserinfoRefused(t *testing.T) {
 		t.Fatalf("proxy userinfo: %v", e)
 	}
 }
+
+// A 409 names a folder only when Graph says the folder exists; a duplicate
+// category (CategoryNameExists, measured) gets a neutral text.
+func TestConflictText(t *testing.T) {
+	for code, folder := range map[string]bool{"ErrorFolderExists": true, "CategoryNameExists": false} {
+		f := newFake(t, func(n int, w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(409)
+			w.Write([]byte(`{"error":{"code":"` + code + `","message":"invented"}}`))
+		})
+		c, _ := client(t, f)
+		e := asErr(t, mustErr(c.Do(context.Background(), Request{Method: "POST", Path: "/me/outlook/masterCategories"})))
+		if e.Kind != KindConflict || strings.Contains(e.Message, "folder") != folder {
+			t.Fatalf("%s: %+v", code, e)
+		}
+	}
+}

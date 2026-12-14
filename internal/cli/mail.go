@@ -39,6 +39,12 @@ func (a *app) mailCommand() *cobra.Command {
 		a.mailSendCommand(),
 		a.mailMarkCommand(),
 		a.mailMoveCommand(),
+		a.mailFoldersCommand(),
+		a.mailFolderCommand(),
+		a.mailArchiveCommand(),
+		a.mailDeleteCommand(),
+		a.mailCategorizeCommand(),
+		a.mailSendersCommand(),
 	)
 	return cmd
 }
@@ -69,6 +75,8 @@ type mailSession struct {
 	idx *refs.Index
 	// calendar sends the configured timezone preference with every request.
 	calendar bool
+	// deleted caches the id of Deleted Items.
+	deleted string
 }
 
 // refAccount is the namespace refs of the account's own mailbox use. Proxy
@@ -225,37 +233,6 @@ func (s *mailSession) ref(id string) (string, error) {
 
 func msgPath(id string) string { return "/messages/" + url.PathEscape(id) }
 
-// resolveFolder turns a folder argument into something Graph accepts in a
-// path or as destinationId: a well-known name as is, else the id of the
-// top-level folder with that display name.
-func (s *mailSession) resolveFolder(name string) (string, error) {
-	if wk, ok := wellKnownFolders[strings.ToLower(strings.TrimSpace(name))]; ok {
-		return wk, nil
-	}
-	resp, err := s.do("GET", "/mailFolders", url.Values{"$select": {"id,displayName"}, "$top": {"100"}}, nil)
-	if err != nil {
-		return "", err
-	}
-	var list struct {
-		Value []folderEntry `json:"value"`
-	}
-	if err := s.decode(resp, "GET /mailFolders", &list); err != nil {
-		return "", err
-	}
-	hits := matchFolder(name, list.Value)
-	switch len(hits) {
-	case 1:
-		if !validID(hits[0].ID) {
-			return "", api.New(api.KindServer, s.a.t("mail.bad_id"))
-		}
-		return hits[0].ID, nil
-	case 0:
-		// Folder names come from the mailbox and stay out of the error.
-		return "", api.New(api.KindUsage, s.a.t("mail.no_folder", name))
-	}
-	return "", api.New(api.KindUsage, s.a.t("mail.ambiguous_folder", name, len(hits)))
-}
-
 // Graph shapes.
 
 type graphAddress struct {
@@ -285,6 +262,8 @@ type graphMessage struct {
 	HasAttachments    bool       `json:"hasAttachments"`
 	ConversationID    string     `json:"conversationId"`
 	InternetMessageID string     `json:"internetMessageId"`
+	ParentFolderID    string     `json:"parentFolderId"`
+	Categories        []string   `json:"categories"`
 	Body              *graphBody `json:"body"`
 	UniqueBody        *graphBody `json:"uniqueBody"`
 }

@@ -10,6 +10,7 @@
 package testfake
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -308,6 +309,10 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 	if h != nil && h(w, r) {
 		return
 	}
+	if r.Method == "POST" && r.URL.Path == "/v1.0/$batch" {
+		g.serveBatch(w, r, body)
+		return
+	}
 	g.mu.Lock()
 	handled := g.serveMail(w, r, body) || g.serveCalendar(w, r, body)
 	g.mu.Unlock()
@@ -326,4 +331,53 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 			"code": "ErrorItemNotFound", "message": "The specified object was not found in the store.",
 		}})
 	}
+}
+
+// serveBatch answers a JSON batch by running every item through serve, so
+// items are recorded and answered like single requests. At most 20 items.
+func (g *Graph) serveBatch(w http.ResponseWriter, r *http.Request, body []byte) {
+	var in struct {
+		Requests []struct {
+			ID      string            `json:"id"`
+			Method  string            `json:"method"`
+			URL     string            `json:"url"`
+			Body    json.RawMessage   `json:"body"`
+			Headers map[string]string `json:"headers"`
+		} `json:"requests"`
+	}
+	if json.Unmarshal(body, &in) != nil || len(in.Requests) == 0 || len(in.Requests) > 20 {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(400)
+		w.Write([]byte(`{"error":{"code":"BadRequest","message":"invalid batch"}}`))
+		return
+	}
+	var out []map[string]any
+	for _, it := range in.Requests {
+		var rd io.Reader
+		if len(it.Body) > 0 {
+			rd = bytes.NewReader(it.Body)
+		}
+		sub := httptest.NewRequest(it.Method, "/v1.0"+it.URL, rd)
+		sub.Header.Set("Authorization", r.Header.Get("Authorization"))
+		for k, v := range it.Headers {
+			sub.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		g.serve(rec, sub)
+		item := map[string]any{"id": it.ID, "status": rec.Code}
+		hs := map[string]string{}
+		for k := range rec.Header() {
+			hs[k] = rec.Header().Get(k)
+		}
+		item["headers"] = hs
+		if b := rec.Body.Bytes(); len(b) > 0 {
+			var v any
+			if json.Unmarshal(b, &v) == nil {
+				item["body"] = v
+			}
+		}
+		out = append(out, item)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"responses": out})
 }

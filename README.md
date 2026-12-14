@@ -88,7 +88,8 @@ the link for exactly the permissions your configuration needs.
 | Feature                                  | Delegated scopes                                        |
 | ---------------------------------------- | ------------------------------------------------------- |
 | always                                   | `User.Read` (MSAL adds `openid profile offline_access`) |
-| mail read, drafts, mark, move            | `Mail.ReadWrite`                                        |
+| mail read, drafts, mark, move, folders   | `Mail.ReadWrite`                                        |
+| inbox rules, categories                  | `MailboxSettings.ReadWrite`                             |
 | sending (only with `policy.send: true`)  | `Mail.Send`                                             |
 | calendar                                 | `Calendars.ReadWrite`                                   |
 | contacts, people                         | `Contacts.Read People.Read`                             |
@@ -187,6 +188,7 @@ m365 mail search offer 2026                 # Microsoft search, sorted newest fi
 m365 mail read work/1                       # clean text; does not mark the message as read
 m365 mail mark work/1 --read                # or --unread, --flag, --unflag
 m365 mail move work/1 --folder archive
+m365 mail draft edit work/7 --subject "Offer v2" --attach offer.pdf --remove-attachment 1
 ```
 
 **Refs.** Listings show messages as `<account>/<n>` (`work/12`), or `<alias>/<n>` in a shared
@@ -236,6 +238,11 @@ session (150 MB in total). Replies and forwards put your text above the quoted o
 plain-text body is converted to HTML there (paragraphs and line breaks kept), because Outlook
 inserts it into the HTML conversation.
 
+**Editing a draft.** `mail draft edit <ref>` changes the recipients (a given `--to`, `--cc` or
+`--bcc` replaces that list), `--subject`, attachments (`--attach`, `--remove-attachment <n>` by
+the number `mail attachment` shows) and, on new drafts only, the text. On a reply or forward the
+text holds the quoted original, so `--body` is refused there: create the reply again instead.
+
 **Sending** is class `send`: it needs `--force` and `policy.send: true` on the account (which adds
 `Mail.Send` at the next `m365 auth login`). `mail reply … --send`, `mail forward … --send` and
 `mail send --to … --subject … --body …` send in one call and append `policy.signoff` (after a
@@ -255,6 +262,72 @@ m365 mail read office/1                           # the ref knows its mailbox
 An address that is not configured is a `usage` error. A Microsoft 365 group address answers
 `forbidden` ("a group, not a shared mailbox"); a mailbox whose permissions are still propagating
 (up to 60 minutes) answers `not_found`.
+
+## Organizing the mailbox
+
+Folders, bulk moves, categories and inbox rules, so an agent can set up a mailbox once and keep
+it in order afterwards.
+
+```sh
+m365 mail folders --counts                            # the tree with paths: Kunden/Muster
+m365 mail folder create Kunden/Muster --parents
+m365 mail folder rename Kunden/Muster "Muster AG"     # also: move --to, delete (to Deleted Items)
+m365 mail senders --since -90 --json                  # who fills the inbox, by address and domain
+m365 mail archive --from @newsletter.example.com --before -30 --dry-run
+m365 mail archive --from @newsletter.example.com --before -30
+m365 mail move --from anna@example.com --folder Kunden/Muster
+m365 mail categorize work/3 work/4 --add Rechnung      # or a selector; --remove, --clear
+m365 mail mark --in archive --before -30 --read      # mark has no --unread selector
+m365 mail delete --subject "Webinar" --before -60 --force
+m365 categories create Rechnung --color green
+```
+
+**Folders.** A folder is named by its path (`Kunden/Muster`; `\/` for a slash in a name) or a
+well-known name (inbox, sent, drafts, archive, deleted, junk). The six standard folders cannot be
+renamed, moved or deleted. Deleting a folder moves it to Deleted Items; it is class `delete`.
+
+**Bulk commands** (`mail move`, `archive`, `delete`, `categorize`, `mark`) take refs, or a
+selector: `--in <folder>` (default inbox), `--from <address|@domain>` (repeatable), `--subject`,
+`--search`, `--before`, `--since`, `--unread` (not on `mail mark`), `--limit` (default 500, at most 5,000). They never
+change more than `--limit` messages: the output says how many are left (`remaining`), so the same
+command run again takes the next batch. One call scans at most 50,000 messages; when a sparse
+selection stops there, the output carries `continue_before`, and the same command with
+`--before <that time>` goes on with the older mail. Requests go out in batches of 20. `--dry-run` lists what
+would change, as class `read`. If some messages fail, the others stay done: the result lists
+`done` and `failed` on stdout, and the error line on stderr is kind `partial`.
+
+**Deleting is moving.** `mail delete` and any move into Deleted Items are class `delete` and need
+`--force`. Nothing here deletes for good: mail already in Deleted Items is refused. Prefer
+`mail archive` when the person only wants the inbox clean.
+
+**Categories** live in the own mailbox (`m365 categories`, `categories create`). `mail
+categorize` warns about names that are not in the list, since Outlook shows those without a
+colour.
+
+**Inbox rules** are Microsoft's messageRule JSON, as `rules show` prints it:
+
+```sh
+m365 rules                                   # numbered in the order they run; forwards marked
+m365 rules show 2 --json > rule.json
+m365 rules create --file rule.json --dry-run # the resolved rule and its class, nothing saved
+m365 rules create --file rule.json --create-folders
+m365 rules update 2 --file rule.json
+m365 rules disable 2                         # enable, and delete --force
+```
+
+```json
+{"displayName": "Muster", "sequence": 1,
+ "conditions": {"senderContains": ["muster.example.com"]},
+ "actions": {"moveToFolder": "Kunden/Muster", "stopProcessingRules": true}}
+```
+
+`moveToFolder` and `copyToFolder` take a folder path; the CLI saves the folder's id. A rule
+that forwards or redirects (`forwardTo`, `forwardAsAttachmentTo`, `redirectTo`) keeps sending
+mail out of the mailbox on its own, so it is class `send`: it needs `--force` and
+`policy.send`, and the output carries a warning that names the recipients. Agents must confirm
+such a rule with the person first. Changing only the conditions of a forwarding rule stays class
+`send`; new `actions` replace the old ones whole (as Microsoft does) and are classed alone. A rule that deletes is class `delete`. `permanentDelete` is
+always refused. Rules and categories exist only in the own mailbox; `--mailbox` is refused.
 
 ## Calendar
 
@@ -418,7 +491,8 @@ never replayed (`outcome_unknown`).
   `send`; `event respond --no-notify` is `write` (the catalog lists this under `flag_class` and
   `flag_scopes`). `event update` and `event delete` also become `send` when the event they touch
   involves other people; that is decided after reading the event and before changing it, and the
-  catalog says so with `escalates_to: "send"`.
+  catalog says so with `escalates_to: "send"`. Likewise `mail move` becomes `delete` into Deleted
+  Items, and `rules create`, `rules update` and `rules enable` become `send` for a forwarding rule.
 - **`--force`** is required for `send` and `delete`. It is checked before any network I/O and
   cannot be set through the environment, so the decision stays visible in an agent's transcript.
 - **`policy.send`** (per account, default `false`) refuses `send` even with `--force`.
@@ -426,7 +500,8 @@ never replayed (`outcome_unknown`).
   allows only `GET`.
 - **`api` is not a bypass.** Known paths inherit their class (paths under `/users/<address>/`
   count like `/me/`); unknown mutations count as `send`; `DELETE` always needs `--force`. Calendar
-  mutations through `api` count as `send`, since they may notify attendees. The path is classified
+  mutations through `api` count as `send`, since they may notify attendees; `…/move` of messages
+  or folders counts as `delete`, since it may target Deleted Items. The path is classified
   exactly as it is sent: paths with `#`, backslashes, encoded slashes or backslashes (`%2F`,
   `%5C`) or `.`/`..` segments are refused with kind `usage`.
 - **Credential confinement.** In local mode the token goes only to `https://graph.microsoft.com`

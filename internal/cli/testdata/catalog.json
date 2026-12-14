@@ -38,6 +38,26 @@
       "summary": "Show mode, account, storage, scopes and what is missing (no network)"
     },
     {
+      "command": "categories",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/outlook/masterCategories",
+      "scopes": [
+        "MailboxSettings.ReadWrite"
+      ],
+      "summary": "List the categories of the own mailbox with their colours"
+    },
+    {
+      "command": "categories create",
+      "class": "write",
+      "method": "POST",
+      "path": "/me/outlook/masterCategories",
+      "scopes": [
+        "MailboxSettings.ReadWrite"
+      ],
+      "summary": "Add a category with a colour to the own mailbox"
+    },
+    {
       "command": "commands",
       "class": "none",
       "scopes": [],
@@ -154,6 +174,17 @@
       "summary": "Interactive setup; needs a terminal"
     },
     {
+      "command": "mail archive",
+      "class": "write",
+      "method": "POST",
+      "path": "/me/messages/{id}/move",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "summary": "Move messages to Archive (refs or a selector)"
+    },
+    {
       "command": "mail attachment",
       "class": "read",
       "method": "GET",
@@ -164,6 +195,27 @@
       "summary": "List a message's attachments, or save one"
     },
     {
+      "command": "mail categorize",
+      "class": "write",
+      "method": "PATCH",
+      "path": "/me/messages/{id}",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "Add or remove categories on messages (refs or a selector)"
+    },
+    {
+      "command": "mail delete",
+      "class": "delete",
+      "method": "POST",
+      "path": "/me/messages/{id}/move",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "summary": "Move messages to Deleted Items, never a permanent delete"
+    },
+    {
       "command": "mail draft",
       "class": "write",
       "method": "POST",
@@ -172,6 +224,69 @@
         "Mail.ReadWrite"
       ],
       "summary": "Save a new message as a draft"
+    },
+    {
+      "command": "mail draft edit",
+      "class": "write",
+      "method": "PATCH",
+      "path": "/me/messages/{id}",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "Change a saved draft: recipients, subject, attachments; the text only on new drafts"
+    },
+    {
+      "command": "mail folder create",
+      "class": "write",
+      "method": "POST",
+      "path": "/me/mailFolders/{id}/childFolders",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "Create a folder by path (--parents for missing levels)"
+    },
+    {
+      "command": "mail folder delete",
+      "class": "delete",
+      "method": "POST",
+      "path": "/me/mailFolders/{id}/move",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "summary": "Move a folder with its contents to Deleted Items"
+    },
+    {
+      "command": "mail folder move",
+      "class": "write",
+      "method": "POST",
+      "path": "/me/mailFolders/{id}/move",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "escalates_to": "delete",
+      "summary": "Move a folder below another; into Deleted Items is class delete"
+    },
+    {
+      "command": "mail folder rename",
+      "class": "write",
+      "method": "PATCH",
+      "path": "/me/mailFolders/{id}",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "Rename a folder"
+    },
+    {
+      "command": "mail folders",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/mailFolders",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "List all folders as a tree with paths and counts"
     },
     {
       "command": "mail forward",
@@ -209,7 +324,7 @@
       "scopes": [
         "Mail.ReadWrite"
       ],
-      "summary": "Mark a message read, unread, flagged or unflagged"
+      "summary": "Mark messages read, unread, flagged or unflagged (refs or a selector)"
     },
     {
       "command": "mail move",
@@ -220,7 +335,8 @@
         "Mail.ReadWrite"
       ],
       "leaves_mailbox": true,
-      "summary": "Move a message to another folder"
+      "escalates_to": "delete",
+      "summary": "Move messages to a folder (refs or a selector); into Deleted Items is class delete"
     },
     {
       "command": "mail read",
@@ -273,6 +389,16 @@
       "summary": "Send a saved draft, or write and send a new message"
     },
     {
+      "command": "mail senders",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/mailFolders/{id}/messages",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "Count messages per sender and domain over a selection"
+    },
+    {
       "command": "me",
       "class": "read",
       "method": "GET",
@@ -291,6 +417,84 @@
         "People.Read"
       ],
       "summary": "Find people you work with by name, with their addresses"
+    },
+    {
+      "command": "rules",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/mailFolders/inbox/messageRules",
+      "scopes": [
+        "MailboxSettings.ReadWrite"
+      ],
+      "summary": "List the inbox rules in order; forwarding and deleting rules are marked"
+    },
+    {
+      "command": "rules create",
+      "class": "write",
+      "method": "POST",
+      "path": "/me/mailFolders/inbox/messageRules",
+      "scopes": [
+        "MailboxSettings.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "escalates_to": "send",
+      "summary": "Create an inbox rule from Graph JSON; forwarding is send, deleting is delete"
+    },
+    {
+      "command": "rules delete",
+      "class": "delete",
+      "method": "DELETE",
+      "path": "/me/mailFolders/inbox/messageRules/{id}",
+      "scopes": [
+        "MailboxSettings.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "summary": "Delete an inbox rule"
+    },
+    {
+      "command": "rules disable",
+      "class": "write",
+      "method": "PATCH",
+      "path": "/me/mailFolders/inbox/messageRules/{id}",
+      "scopes": [
+        "MailboxSettings.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "summary": "Switch an inbox rule off"
+    },
+    {
+      "command": "rules enable",
+      "class": "write",
+      "method": "PATCH",
+      "path": "/me/mailFolders/inbox/messageRules/{id}",
+      "scopes": [
+        "MailboxSettings.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "escalates_to": "send",
+      "summary": "Switch an inbox rule on; a forwarding rule is send"
+    },
+    {
+      "command": "rules show",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/mailFolders/inbox/messageRules/{id}",
+      "scopes": [
+        "MailboxSettings.ReadWrite"
+      ],
+      "summary": "Print one inbox rule as Graph JSON"
+    },
+    {
+      "command": "rules update",
+      "class": "write",
+      "method": "PATCH",
+      "path": "/me/mailFolders/inbox/messageRules/{id}",
+      "scopes": [
+        "MailboxSettings.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "escalates_to": "send",
+      "summary": "Change an inbox rule from Graph JSON; classed by the actions it ends up with"
     },
     {
       "command": "today",

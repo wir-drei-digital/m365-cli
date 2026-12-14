@@ -648,10 +648,6 @@ var catalog = map[string]map[string]string{
 	"event.working_hours":  {EN: "working hours %s %s-%s", DE: "Arbeitszeit %s %s-%s"},
 
 	// mail
-	"mail.ambiguous_folder": {
-		EN: "folder %q matches %d folders; use a well-known name (inbox, sent, drafts, archive, deleted, junk) or rename one",
-		DE: "Ordner %q passt auf %d Ordner; nimm einen Standardnamen (inbox, sent, drafts, archive, deleted, junk) oder benenne einen um",
-	},
 	"mail.attach_failed": {
 		EN: "draft %s was saved, but attaching %s failed: %s",
 		DE: "Entwurf %s ist gespeichert, aber das Anhängen von %s ist fehlgeschlagen: %s",
@@ -769,11 +765,7 @@ var catalog = map[string]map[string]string{
 		DE: "der Betreff fehlt: gib --subject an",
 	},
 	"mail.no_attachments": {EN: "no attachments", DE: "keine Anhänge"},
-	"mail.no_folder": {
-		EN: "there is no top-level folder named %q; use inbox, sent, drafts, archive, deleted or junk, or list the folders with `m365 api GET /me/mailFolders` (their names are in displayName; for a shared mailbox use /users/<address>/mailFolders)",
-		DE: "es gibt keinen Ordner der obersten Ebene namens %q; nimm inbox, sent, drafts, archive, deleted oder junk, oder liste die Ordner mit `m365 api GET /me/mailFolders` auf (die Namen stehen in displayName; für ein freigegebenes Postfach /users/<address>/mailFolders)",
-	},
-	"mail.no_subject": {EN: "(no subject)", DE: "(ohne Betreff)"},
+	"mail.no_subject":     {EN: "(no subject)", DE: "(ohne Betreff)"},
 	"mail.no_such_attachment": {
 		EN: "there is no attachment %d; the message has %d",
 		DE: "es gibt keinen Anhang %d; die Nachricht hat %d",

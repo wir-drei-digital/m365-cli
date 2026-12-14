@@ -77,6 +77,11 @@ func TestRegistryMatchesTree(t *testing.T) {
 			}
 			name := strings.TrimSpace(prefix + " " + sub.Name())
 			if sub.HasAvailableSubCommands() {
+				// A group that is also a command of its own (categories,
+				// rules) is in the registry too.
+				if sub.Annotations[annotationRunnable] == "true" {
+					leaves = append(leaves, name)
+				}
 				walk(sub, name)
 				continue
 			}
@@ -275,11 +280,13 @@ func TestClassifyAPI(t *testing.T) {
 		{"GET", "/me/messages", ClassRead, false},
 		{"GET", "/anything/at/all", ClassRead, false},
 		{"POST", "/me/calendar/getSchedule", ClassRead, false},
+		{"POST", "/me/translateExchangeIds", ClassRead, false},
 		{"POST", "/me/messages", ClassWrite, false},
 		{"PATCH", "/me/messages/AAMk", ClassWrite, false},
 		{"PATCH", "/users/office@example.com/messages/AAMk", ClassWrite, false},
 		{"POST", "/me/messages/AAMk/createReply", ClassWrite, false},
-		{"POST", "/me/messages/AAMk/move", ClassWrite, true},
+		{"POST", "/me/messages/AAMk/move", ClassDelete, true},
+		{"POST", "/me/mailFolders/AAMk/move", ClassDelete, true},
 		{"DELETE", "/me/messages/AAMk", ClassDelete, false},
 		{"POST", "/me/messages/AAMk/send", ClassSend, true},
 		{"POST", "/users/office@example.com/messages/AAMk/send", ClassSend, true},

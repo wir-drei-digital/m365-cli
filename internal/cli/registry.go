@@ -51,6 +51,7 @@ var (
 	sendFlag       = map[string]string{"--send": ClassSend}
 	sendFlagScopes = map[string][]string{"--send": {config.ScopeMailSend}}
 	calScopes      = []string{config.ScopeCalendarsReadWrite}
+	settingsScopes = []string{config.ScopeMailboxSettingsRW}
 )
 
 // registry lists every command, in catalog order.
@@ -61,6 +62,8 @@ var registry = []Spec{
 	{Command: "auth login", Class: ClassNone, Scopes: []string{}, Summary: "Sign in (browser, or device code); needs a human"},
 	{Command: "auth logout", Class: ClassNone, Scopes: []string{}, Summary: "Remove the account's tokens"},
 	{Command: "auth status", Class: ClassNone, Scopes: []string{}, Summary: "Show mode, account, storage, scopes and what is missing (no network)"},
+	{Command: "categories", Class: ClassRead, Method: http.MethodGet, Path: "/me/outlook/masterCategories", Scopes: settingsScopes, Summary: "List the categories of the own mailbox with their colours"},
+	{Command: "categories create", Class: ClassWrite, Method: http.MethodPost, Path: "/me/outlook/masterCategories", Scopes: settingsScopes, Summary: "Add a category with a colour to the own mailbox"},
 	{Command: "commands", Class: ClassNone, Scopes: []string{}, Summary: "List every command (--json for the catalog)"},
 	{Command: "config path", Class: ClassNone, Scopes: []string{}, Summary: "Print the config file path"},
 	{Command: "config set", Class: ClassNone, Scopes: []string{}, Summary: "Set a config value"},
@@ -73,18 +76,35 @@ var registry = []Spec{
 	{Command: "events", Class: ClassRead, Method: http.MethodGet, Path: "/me/calendarView", Scopes: calScopes, Summary: "List events in a range of days, or find them by words"},
 	{Command: "freebusy", Class: ClassRead, Method: http.MethodPost, Path: "/me/calendar/getSchedule", Scopes: calScopes, Summary: "Busy and free times of people"},
 	{Command: "init", Class: ClassNone, Scopes: []string{}, Summary: "Interactive setup; needs a terminal"},
+	{Command: "mail archive", Class: ClassWrite, Method: http.MethodPost, Path: "/me/messages/{id}/move", Scopes: mailScopes, LeavesMailbox: true, Summary: "Move messages to Archive (refs or a selector)"},
 	{Command: "mail attachment", Class: ClassRead, Method: http.MethodGet, Path: "/me/messages/{id}/attachments", Scopes: mailScopes, Summary: "List a message's attachments, or save one"},
+	{Command: "mail categorize", Class: ClassWrite, Method: http.MethodPatch, Path: "/me/messages/{id}", Scopes: mailScopes, Summary: "Add or remove categories on messages (refs or a selector)"},
+	{Command: "mail delete", Class: ClassDelete, Method: http.MethodPost, Path: "/me/messages/{id}/move", Scopes: mailScopes, LeavesMailbox: true, Summary: "Move messages to Deleted Items, never a permanent delete"},
 	{Command: "mail draft", Class: ClassWrite, Method: http.MethodPost, Path: "/me/messages", Scopes: mailScopes, Summary: "Save a new message as a draft"},
+	{Command: "mail draft edit", Class: ClassWrite, Method: http.MethodPatch, Path: "/me/messages/{id}", Scopes: mailScopes, Summary: "Change a saved draft: recipients, subject, attachments; the text only on new drafts"},
+	{Command: "mail folder create", Class: ClassWrite, Method: http.MethodPost, Path: "/me/mailFolders/{id}/childFolders", Scopes: mailScopes, Summary: "Create a folder by path (--parents for missing levels)"},
+	{Command: "mail folder delete", Class: ClassDelete, Method: http.MethodPost, Path: "/me/mailFolders/{id}/move", Scopes: mailScopes, LeavesMailbox: true, Summary: "Move a folder with its contents to Deleted Items"},
+	{Command: "mail folder move", Class: ClassWrite, Method: http.MethodPost, Path: "/me/mailFolders/{id}/move", Scopes: mailScopes, LeavesMailbox: true, EscalatesTo: ClassDelete, Summary: "Move a folder below another; into Deleted Items is class delete"},
+	{Command: "mail folder rename", Class: ClassWrite, Method: http.MethodPatch, Path: "/me/mailFolders/{id}", Scopes: mailScopes, Summary: "Rename a folder"},
+	{Command: "mail folders", Class: ClassRead, Method: http.MethodGet, Path: "/me/mailFolders", Scopes: mailScopes, Summary: "List all folders as a tree with paths and counts"},
 	{Command: "mail forward", Class: ClassWrite, Method: http.MethodPost, Path: "/me/messages/{id}/createForward", Scopes: mailScopes, FlagClass: sendFlag, FlagScopes: sendFlagScopes, Summary: "Save a forward as a draft (--send sends it)"},
 	{Command: "mail list", Class: ClassRead, Method: http.MethodGet, Path: "/me/mailFolders/{folder}/messages", Scopes: mailScopes, Summary: "List messages in a folder, newest first"},
-	{Command: "mail mark", Class: ClassWrite, Method: http.MethodPatch, Path: "/me/messages/{id}", Scopes: mailScopes, Summary: "Mark a message read, unread, flagged or unflagged"},
-	{Command: "mail move", Class: ClassWrite, Method: http.MethodPost, Path: "/me/messages/{id}/move", Scopes: mailScopes, LeavesMailbox: true, Summary: "Move a message to another folder"},
+	{Command: "mail mark", Class: ClassWrite, Method: http.MethodPatch, Path: "/me/messages/{id}", Scopes: mailScopes, Summary: "Mark messages read, unread, flagged or unflagged (refs or a selector)"},
+	{Command: "mail move", Class: ClassWrite, Method: http.MethodPost, Path: "/me/messages/{id}/move", Scopes: mailScopes, LeavesMailbox: true, EscalatesTo: ClassDelete, Summary: "Move messages to a folder (refs or a selector); into Deleted Items is class delete"},
 	{Command: "mail read", Class: ClassRead, Method: http.MethodGet, Path: "/me/messages/{id}", Scopes: mailScopes, Summary: "Show a message as clean text (does not mark it read)"},
 	{Command: "mail reply", Class: ClassWrite, Method: http.MethodPost, Path: "/me/messages/{id}/createReply", Scopes: mailScopes, FlagClass: sendFlag, FlagScopes: sendFlagScopes, Summary: "Save a reply as a draft (--all for everyone, --send sends it)"},
 	{Command: "mail search", Class: ClassRead, Method: http.MethodGet, Path: "/me/messages", Scopes: mailScopes, Summary: "Search messages, newest first"},
 	{Command: "mail send", Class: ClassSend, Method: http.MethodPost, Path: "/me/messages/{id}/send", Scopes: mailSendScopes, LeavesMailbox: true, Summary: "Send a saved draft, or write and send a new message"},
+	{Command: "mail senders", Class: ClassRead, Method: http.MethodGet, Path: "/me/mailFolders/{id}/messages", Scopes: mailScopes, Summary: "Count messages per sender and domain over a selection"},
 	{Command: "me", Class: ClassRead, Method: http.MethodGet, Path: "/me", Scopes: []string{config.ScopeUserRead}, Summary: "Show the signed-in user"},
 	{Command: "people", Class: ClassRead, Method: http.MethodGet, Path: "/me/people", Scopes: []string{config.ScopePeopleRead}, Summary: "Find people you work with by name, with their addresses"},
+	{Command: "rules", Class: ClassRead, Method: http.MethodGet, Path: "/me/mailFolders/inbox/messageRules", Scopes: settingsScopes, Summary: "List the inbox rules in order; forwarding and deleting rules are marked"},
+	{Command: "rules create", Class: ClassWrite, Method: http.MethodPost, Path: "/me/mailFolders/inbox/messageRules", Scopes: settingsScopes, LeavesMailbox: true, EscalatesTo: ClassSend, Summary: "Create an inbox rule from Graph JSON; forwarding is send, deleting is delete"},
+	{Command: "rules delete", Class: ClassDelete, Method: http.MethodDelete, Path: "/me/mailFolders/inbox/messageRules/{id}", Scopes: settingsScopes, LeavesMailbox: true, Summary: "Delete an inbox rule"},
+	{Command: "rules disable", Class: ClassWrite, Method: http.MethodPatch, Path: "/me/mailFolders/inbox/messageRules/{id}", Scopes: settingsScopes, LeavesMailbox: true, Summary: "Switch an inbox rule off"},
+	{Command: "rules enable", Class: ClassWrite, Method: http.MethodPatch, Path: "/me/mailFolders/inbox/messageRules/{id}", Scopes: settingsScopes, LeavesMailbox: true, EscalatesTo: ClassSend, Summary: "Switch an inbox rule on; a forwarding rule is send"},
+	{Command: "rules show", Class: ClassRead, Method: http.MethodGet, Path: "/me/mailFolders/inbox/messageRules/{id}", Scopes: settingsScopes, Summary: "Print one inbox rule as Graph JSON"},
+	{Command: "rules update", Class: ClassWrite, Method: http.MethodPatch, Path: "/me/mailFolders/inbox/messageRules/{id}", Scopes: settingsScopes, LeavesMailbox: true, EscalatesTo: ClassSend, Summary: "Change an inbox rule from Graph JSON; classed by the actions it ends up with"},
 	{Command: "today", Class: ClassRead, Method: http.MethodGet, Path: "/me/calendarView", Scopes: calScopes, Summary: "Events today and tomorrow"},
 	{Command: "version", Class: ClassNone, Scopes: []string{}, Summary: "Print the version"},
 	{Command: "week", Class: ClassRead, Method: http.MethodGet, Path: "/me/calendarView", Scopes: calScopes, Summary: "Events of the next seven days"},
@@ -114,11 +134,29 @@ type apiRule struct {
 var apiRules = []apiRule{
 	{"POST", "/me/calendar/getSchedule", ClassRead, false},
 
+	{"POST", "/$batch", ClassSend, true},
+	{"POST", "/me/outlook/masterCategories", ClassWrite, false},
+	{"PATCH", "/me/outlook/masterCategories/*", ClassDelete, false},
+	{"DELETE", "/me/outlook/masterCategories/*", ClassDelete, false},
+
+	{"POST", "/me/mailFolders/*/messageRules", ClassSend, true},
+	{"PATCH", "/me/mailFolders/*/messageRules/*", ClassSend, true},
+	{"DELETE", "/me/mailFolders/*/messageRules/*", ClassDelete, true},
+
+	{"POST", "/me/translateExchangeIds", ClassRead, false},
+
+	{"POST", "/me/mailFolders", ClassWrite, false},
+	{"POST", "/me/mailFolders/*/childFolders", ClassWrite, false},
+	{"PATCH", "/me/mailFolders/*", ClassWrite, false},
+	{"POST", "/me/mailFolders/*/move", ClassDelete, true}, // may target Deleted Items
+	{"POST", "/me/mailFolders/*/copy", ClassWrite, true},
+	{"DELETE", "/me/mailFolders/*", ClassDelete, true},
+
 	{"POST", "/me/messages", ClassWrite, false},
 	{"POST", "/me/mailFolders/*/messages", ClassWrite, false},
 	{"PATCH", "/me/messages/*", ClassWrite, false},
 	{"DELETE", "/me/messages/*", ClassDelete, false},
-	{"POST", "/me/messages/*/move", ClassWrite, true},
+	{"POST", "/me/messages/*/move", ClassDelete, true}, // may target Deleted Items
 	{"POST", "/me/messages/*/copy", ClassWrite, true},
 	{"POST", "/me/messages/*/createReply", ClassWrite, false},
 	{"POST", "/me/messages/*/createReplyAll", ClassWrite, false},

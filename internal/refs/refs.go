@@ -227,3 +227,32 @@ func (x *Index) Resolve(s, account string) (ns Namespace, id string, err error) 
 	}
 	return ns, id, nil
 }
+
+// Lookup returns the refs that ids already have in ns, without assigning
+// new numbers: bulk commands report refs but must not push the agent's own
+// refs out of the bounded index.
+func (x *Index) Lookup(ns Namespace, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	if !ns.valid() {
+		return out, nil
+	}
+	x.mu.Lock()
+	f, err := x.load(ns.file())
+	x.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	want := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		want[id] = true
+	}
+	for k, id := range f.IDs {
+		if !want[id] {
+			continue
+		}
+		if n, err := strconv.Atoi(k); err == nil {
+			out[id] = Format(ns.Name(), ns.Kind, n)
+		}
+	}
+	return out, nil
+}

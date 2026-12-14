@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -274,8 +275,9 @@ func (s *mailSession) report(cmd *cobra.Command, r writeResult) error {
 
 func (a *app) mailDraftCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "draft",
-		Short: lookupSpec("mail draft").Summary,
+		Annotations: map[string]string{annotationRunnable: "true"},
+		Use:         "draft",
+		Short:       lookupSpec("mail draft").Summary,
 		Long: "Save a new message as a draft. Recipients are repeatable and comma-separated, each\n" +
 			"\"Name <addr>\" or \"addr\". Nothing is sent; `m365 mail send <ref> --force` sends it.",
 		Args: cobra.NoArgs,
@@ -285,6 +287,7 @@ func (a *app) mailDraftCommand() *cobra.Command {
 		},
 	}
 	addComposeFlags(cmd)
+	cmd.AddCommand(a.mailDraftEditCommand())
 	return cmd
 }
 
@@ -483,9 +486,10 @@ func (a *app) mailSendCommand() *cobra.Command {
 
 func (a *app) mailMarkCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "mark <ref> (--read | --unread | --flag | --unflag)",
+		Use:   "mark [refs...] (--read | --unread | --flag | --unflag)",
 		Short: lookupSpec("mail mark").Summary,
-		Args:  cobra.ExactArgs(1),
+		Long: "Mark messages read or unread, or set or clear the flag: refs, or a selector\n" +
+			"(--from, --subject, --since, ...). Messages already marked are skipped.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			spec := lookupSpec("mail mark")
 			var patch map[string]any
@@ -508,6 +512,9 @@ func (a *app) mailMarkCommand() *cobra.Command {
 			}
 			if n != 1 {
 				return api.New(api.KindUsage, a.t("mail.mark_one"))
+			}
+			if len(args) != 1 || selectorUsed(cmd) || flagBool(cmd, "dry-run") {
+				return a.mailMarkBulk(cmd, args, label, patch)
 			}
 			s, id, err := a.openMail(cmd, spec.Command, spec.Class, spec.LeavesMailbox, args[0])
 			if err != nil {
@@ -535,29 +542,64 @@ func (a *app) mailMarkCommand() *cobra.Command {
 	cmd.Flags().Bool("unread", false, "mark as unread")
 	cmd.Flags().Bool("flag", false, "flag for follow-up")
 	cmd.Flags().Bool("unflag", false, "remove the flag")
+	addBulkFlags(cmd, false)
 	return cmd
 }
 
 func (a *app) mailMoveCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "move <ref> --folder <folder>",
+		Use:   "move [refs...] --folder <folder>",
 		Short: lookupSpec("mail move").Summary,
-		Long: "Move a message to inbox, archive, deleted, junk, drafts, sent, or a top-level folder\n" +
-			"by name. The ref keeps pointing at the message. Refused in proxy mode.",
-		Args: cobra.ExactArgs(1),
+		Long: "Move messages to inbox, archive, deleted, junk, drafts, sent, or a folder by path\n" +
+			"(Kunden/Muster): refs, or a selector (--from, --subject, --since, ...). Refs keep\n" +
+			"pointing at the messages. Moving into Deleted Items is class delete and needs\n" +
+			"--force. Refused in proxy mode.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			spec := lookupSpec("mail move")
 			folder := flagString(cmd, "folder")
 			if strings.TrimSpace(folder) == "" {
 				return api.New(api.KindUsage, a.t("mail.need_folder"))
 			}
-			s, id, err := a.openMail(cmd, spec.Command, spec.Class, spec.LeavesMailbox, args[0])
+			if len(args) != 1 || selectorUsed(cmd) || flagBool(cmd, "dry-run") {
+				return a.bulkMoveRun(cmd, args, bulkMove{spec: "mail move"})
+			}
+			class := spec.Class
+			if wk, ok := wellKnownFolders[strings.ToLower(strings.TrimSpace(folder))]; ok && wk == "deleteditems" {
+				class = ClassDelete
+			}
+			s, id, err := a.openMail(cmd, spec.Command, class, spec.LeavesMailbox, args[0])
 			if err != nil {
 				return err
 			}
 			dest, err := s.resolveFolder(folder)
 			if err != nil {
 				return err
+			}
+			if class != ClassDelete {
+				del, err := s.destIsDeleted(folder)
+				if err != nil {
+					return err
+				}
+				if del {
+					if err := a.checkRisk(cmd, spec.Command, ClassDelete, spec.LeavesMailbox, a.currentAccount(cmd)); err != nil {
+						return err
+					}
+					class = ClassDelete
+				}
+			}
+			if class == ClassDelete {
+				// Nothing already in Deleted Items is deleted again.
+				resp, err := s.do("GET", msgPath(id), url.Values{"$select": {"id,parentFolderId"}}, nil)
+				if err != nil {
+					return err
+				}
+				var m graphMessage
+				if err := s.decode(resp, "GET message", &m); err != nil {
+					return err
+				}
+				if err := s.refuseInDeleted(&bulkSet{msgs: []graphMessage{m}}); err != nil {
+					return err
+				}
 			}
 			resp, err := s.do(http.MethodPost, msgPath(id)+"/move", nil, map[string]string{"destinationId": dest})
 			if err != nil {
@@ -587,5 +629,6 @@ func (a *app) mailMoveCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().String("folder", "", "destination folder")
+	addBulkFlags(cmd, true)
 	return cmd
 }
