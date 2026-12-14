@@ -32,6 +32,7 @@ cross:
 	GOOS=darwin  GOARCH=amd64 go build -o /dev/null ./cmd/m365
 	GOOS=darwin  GOARCH=arm64 go build -o /dev/null ./cmd/m365
 	GOOS=windows GOARCH=amd64 go build -o /dev/null ./cmd/m365
+	GOOS=windows GOARCH=arm64 go build -o /dev/null ./cmd/m365
 	GOOS=linux   GOARCH=amd64 go build -tags proxyonly -o /dev/null ./cmd/m365
 	GOOS=linux   GOARCH=arm64 go build -tags proxyonly -o /dev/null ./cmd/m365
 

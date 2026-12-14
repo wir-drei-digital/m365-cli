@@ -21,10 +21,26 @@ Or download a binary from [GitHub Releases](https://github.com/wir-drei-digital/
 | ------- | ------------- | --------- |
 | Linux   | amd64, arm64  | `.tar.gz` |
 | macOS   | amd64, arm64  | `.tar.gz` |
-| Windows | amd64         | `.zip`    |
+| Windows | amd64, arm64  | `.zip`    |
 
 Each release also ships `checksums.txt` and a `m365-proxyonly` build for Linux (see
 [Access modes](#access-modes)).
+
+### Windows
+
+Tested on Windows 11 (ARM64 natively, amd64 under emulation): browser sign-in, the token key in
+the Credential Manager, mail, calendar and contacts.
+
+- **Windows PowerShell 5.1 and UTF-8.** The CLI writes UTF-8. In the console that shows
+  correctly, but when Windows PowerShell 5.1 captures the output (`$r = m365 today`, a pipe), it
+  decodes with the console code page and turns `·` or `ü` into garbage. Set this once per session
+  (or in the profile) before capturing: `[Console]::OutputEncoding = [Text.Encoding]::UTF8`.
+  PowerShell 7, `cmd` and Git Bash need nothing.
+- **Microsoft Defender.** The binaries are not code-signed yet. Defender's machine-learning
+  detection has quarantined an unsigned build right after `m365 auth login`
+  (`Trojan:Win32/Bearfoos.B!ml`, a false positive). Until releases are signed, restore it from
+  the protection history and allow it there, or keep the file in a folder your organisation
+  excludes.
 
 ## Sign in
 
