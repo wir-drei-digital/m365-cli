@@ -66,6 +66,10 @@ var organize = map[string]map[string]string{
 		EN: "%d more match; run the same command again for the next ones",
 		DE: "%d weitere passen; führe denselben Befehl nochmals aus für die nächsten",
 	},
+	"bulk.scan_cap": {
+		EN: "stopped after scanning %d messages; for older ones run the same command again with --before %s",
+		DE: "nach %d durchsuchten Mails angehalten; für ältere führe denselben Befehl nochmals mit --before %s aus",
+	},
 	"bulk.remaining_more": {
 		EN: "more match than were counted; run the same command again for the next ones",
 		DE: "es passen mehr, als gezählt wurden; führe denselben Befehl nochmals aus für die nächsten",
@@ -153,6 +157,18 @@ var organize = map[string]map[string]string{
 	"rules.read_only": {
 		EN: "rule %q is read-only (managed elsewhere) and cannot be changed here",
 		DE: "Regel %q ist schreibgeschützt (anderswo verwaltet) und lässt sich hier nicht ändern",
+	},
+	"rules.bad_recipient": {
+		EN: "%s needs a list of {\"emailAddress\": {\"address\": \"…\"}} entries, each with an address",
+		DE: "%s braucht eine Liste von {\"emailAddress\": {\"address\": \"…\"}}-Einträgen, jeder mit einer Adresse",
+	},
+	"rules.not_boolean": {
+		EN: "%s must be true or false",
+		DE: "%s muss true oder false sein",
+	},
+	"rules.unknown_recipients": {
+		EN: "recipients this CLI cannot read",
+		DE: "Empfänger, die dieses CLI nicht lesen kann",
 	},
 	"rules.unknown_action": {
 		EN: "unknown rule action %q",

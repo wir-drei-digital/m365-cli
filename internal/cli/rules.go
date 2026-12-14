@@ -58,19 +58,72 @@ func classRank(c string) int {
 
 func truthy(v any) bool { b, ok := v.(bool); return ok && b }
 
-// recipientsOf reads the addresses of a forwarding action.
-func recipientsOf(v any) []string {
-	list, _ := v.([]any)
-	var out []string
+// set reports whether an action holds anything: every value but null,
+// false and an empty list counts, so the guard never depends on its shape.
+func set(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case []any:
+		return len(x) > 0
+	}
+	return true
+}
+
+// recipientsOf reads the addresses of a forwarding action; ok is false when
+// an entry has no plain address.
+func recipientsOf(v any) (out []string, ok bool) {
+	if v == nil {
+		return nil, true
+	}
+	list, isList := v.([]any)
+	if !isList {
+		return nil, false
+	}
+	ok = true
 	for _, x := range list {
 		m, _ := x.(map[string]any)
 		ea, _ := m["emailAddress"].(map[string]any)
-		if addr, _ := ea["address"].(string); strings.TrimSpace(addr) != "" {
-			out = append(out, strings.TrimSpace(addr))
+		addr, _ := ea["address"].(string)
+		if strings.TrimSpace(addr) == "" {
+			ok = false
+			continue
+		}
+		out = append(out, strings.TrimSpace(addr))
+	}
+	return out, ok
+}
+
+// ruleFactsT is what a rule does, read without failing: for listing rules
+// and for old rules the CLI cannot classify.
+type ruleFactsT struct {
+	forwards bool
+	to       []string
+	deletes  bool
+}
+
+func ruleFacts(actions map[string]any, toDeleted func(string) bool) ruleFactsT {
+	var f ruleFactsT
+	for _, k := range forwardActions {
+		if v, ok := actions[k]; ok && set(v) {
+			f.forwards = true
+			addrs, _ := recipientsOf(v)
+			f.to = append(f.to, addrs...)
 		}
 	}
-	return out
+	if set(actions["delete"]) || set(actions["permanentDelete"]) {
+		f.deletes = true
+	}
+	if m, _ := actions["moveToFolder"].(string); m != "" && toDeleted(m) {
+		f.deletes = true
+	}
+	return f
 }
+
+// boolActions must hold a JSON boolean when present.
+var boolActions = map[string]bool{"delete": true, "permanentDelete": true, "markAsRead": true, "stopProcessingRules": true}
 
 // classifyRule derives the class from a rule's actions. toDeleted tells
 // whether a moveToFolder value lies in Deleted Items.
@@ -86,6 +139,9 @@ func classifyRule(actions map[string]any, toDeleted func(folder string) bool, t 
 	sort.Strings(keys)
 	for _, k := range keys {
 		v := actions[k]
+		if _, isBool := v.(bool); boolActions[k] && v != nil && !isBool {
+			return ruleCheck{}, api.New(api.KindValidation, t("rules.not_boolean", k))
+		}
 		switch {
 		case k == "permanentDelete":
 			if truthy(v) {
@@ -100,7 +156,11 @@ func classifyRule(actions map[string]any, toDeleted func(folder string) bool, t 
 				check.Deletes = true
 			}
 		case containsString(forwardActions, k):
-			check.Forwards = append(check.Forwards, recipientsOf(v)...)
+			addrs, ok := recipientsOf(v)
+			if !ok {
+				return ruleCheck{}, api.New(api.KindValidation, t("rules.bad_recipient", k))
+			}
+			check.Forwards = append(check.Forwards, addrs...)
 		case writeActions[k]:
 		default:
 			return ruleCheck{}, api.New(api.KindValidation, t("rules.unknown_action", k))
@@ -118,19 +178,51 @@ func classifyRule(actions map[string]any, toDeleted func(folder string) bool, t 
 
 // ruleUpdateClass is the class of an update: the new actions, or with none
 // given the old ones, which the rule keeps.
+//
+// Whether Graph replaces or merges the actions on PATCH is not measured, so
+// an update of a forwarding rule stays send unless the file clears every
+// forward the rule had. An old rule the CLI cannot read fails closed to send.
 func ruleUpdateClass(old, next map[string]any, toDeleted func(string) bool, t translator) (ruleCheck, error) {
-	if next != nil {
-		return classifyRule(next, toDeleted, t)
-	}
-	c, err := classifyRule(old, toDeleted, t)
-	if err != nil {
+	if next == nil {
+		c, err := classifyRule(old, toDeleted, t)
+		if err == nil {
+			return c, nil
+		}
 		var e *api.Error
 		if errors.As(err, &e) && e.Kind == api.KindRefused {
 			return c, err
 		}
-		return ruleCheck{Class: ClassWrite}, nil
+		return failClosed(ruleFacts(old, toDeleted), t), nil
+	}
+	c, err := classifyRule(next, toDeleted, t)
+	if err != nil {
+		return c, err
+	}
+	of := ruleFacts(old, toDeleted)
+	if !of.forwards || c.Class == ClassSend {
+		return c, nil
+	}
+	for _, k := range forwardActions {
+		if v, had := old[k]; had && set(v) {
+			if nv, given := next[k]; !given || set(nv) {
+				fc := failClosed(of, t)
+				fc.Deletes = c.Deletes
+				return fc, nil
+			}
+		}
 	}
 	return c, nil
+}
+
+// failClosed is class send, naming the recipients it knows.
+func failClosed(f ruleFactsT, t translator) ruleCheck {
+	to := f.to
+	names := strings.Join(to, ", ")
+	if names == "" {
+		names = t("rules.unknown_recipients")
+	}
+	return ruleCheck{Class: ClassSend, Forwards: append([]string{}, to...), Deletes: f.deletes,
+		Warnings: []string{t("rules.forward_notice", names)}}
 }
 
 func containsString(list []string, s string) bool {
@@ -383,10 +475,26 @@ func (a *app) openRules(cmd *cobra.Command, what, class string, leaves bool) (*m
 func (a *app) ruleRisk(cmd *cobra.Command, what string, check ruleCheck, leaves bool) error {
 	err := a.checkRisk(cmd, what, check.Class, leaves, a.currentAccount(cmd))
 	var e *api.Error
-	if err != nil && len(check.Forwards) > 0 && errors.As(err, &e) {
-		return api.New(e.Kind, e.Message+"; "+a.t("rules.forward_notice", strings.Join(check.Forwards, ", ")))
+	if err != nil && check.Class == ClassSend && len(check.Warnings) > 0 && errors.As(err, &e) {
+		return api.New(e.Kind, e.Message+"; "+check.Warnings[0])
 	}
 	return err
+}
+
+// deletedLookup answers toDeleted for the moveToFolder ids of the given
+// actions, as Graph returns them, by walking up to Deleted Items.
+func (s *mailSession) deletedLookup(actions ...map[string]any) (func(string) bool, error) {
+	cache := map[string]bool{}
+	for _, acts := range actions {
+		m, _ := acts["moveToFolder"].(string)
+		if m == "" || wellKnownDeleted(m) || !validID(m) {
+			continue
+		}
+		if _, err := s.underDeleted(m, cache); err != nil {
+			return nil, err
+		}
+	}
+	return func(f string) bool { return cache[f] || wellKnownDeleted(f) }, nil
 }
 
 func (a *app) rulesCommand() *cobra.Command {
@@ -407,16 +515,23 @@ func (a *app) rulesCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			all := make([]map[string]any, len(rules))
+			for i, r := range rules {
+				all[i] = r.Actions
+			}
+			toDeleted, err := s.deletedLookup(all...)
+			if err != nil {
+				return err
+			}
 			views := make([]ruleView, len(rules))
 			for i, r := range rules {
-				c, _ := classifyRule(r.Actions, wellKnownDeleted, a.t)
-				deletes := c.Deletes || truthy(r.Actions["permanentDelete"])
-				fwd := c.Forwards
+				f := ruleFacts(r.Actions, toDeleted)
+				fwd := f.to
 				if fwd == nil {
 					fwd = []string{}
 				}
 				views[i] = ruleView{N: i + 1, ID: r.ID, Name: r.DisplayName, Sequence: r.Sequence, Enabled: r.IsEnabled,
-					Forwards: len(c.Forwards) > 0, ForwardTo: fwd, Deletes: deletes, HasError: r.HasError, ReadOnly: r.IsReadOnly}
+					Forwards: f.forwards, ForwardTo: fwd, Deletes: f.deletes, HasError: r.HasError, ReadOnly: r.IsReadOnly}
 			}
 			if wantJSON(cmd) {
 				return a.printJSON(struct {
@@ -546,9 +661,17 @@ func (a *app) rulesSaveCommand(update bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if newActs == nil {
-				if check, err = ruleUpdateClass(old.Actions, nil, wellKnownDeleted, a.t); err != nil {
+			if update {
+				toDeleted, err := s.deletedLookup(old.Actions, actionsOf(body))
+				if err != nil {
 					return err
+				}
+				uc, err := ruleUpdateClass(old.Actions, actionsOf(body), toDeleted, a.t)
+				if err != nil {
+					return err
+				}
+				if newActs == nil || classRank(uc.Class) > classRank(check.Class) {
+					check = uc
 				}
 			}
 			if !dry && classRank(check.Class) > classRank(pre.Class) {
@@ -636,7 +759,11 @@ func (a *app) rulesEnableCommand(enable bool) *cobra.Command {
 			}
 			var warnings []string
 			if enable {
-				check, err := ruleUpdateClass(r.Actions, nil, wellKnownDeleted, a.t)
+				toDeleted, err := s.deletedLookup(r.Actions)
+				if err != nil {
+					return err
+				}
+				check, err := ruleUpdateClass(r.Actions, nil, toDeleted, a.t)
 				if err != nil {
 					return err
 				}

@@ -46,6 +46,9 @@ type selector struct {
 	Since   time.Time
 	Unread  bool
 	Limit   int
+	// readState, set by mail mark, adds "isRead eq <readState>" (not with
+	// --search, where the client-side skip does it).
+	readState string
 }
 
 func (sel selector) empty() bool {
@@ -201,6 +204,9 @@ func (sel selector) query() url.Values {
 	if sel.Unread {
 		filter = append(filter, "isRead eq false")
 	}
+	if sel.readState != "" {
+		filter = append(filter, "isRead eq "+sel.readState)
+	}
 	exact := len(sel.From) > 0
 	for _, f := range sel.From {
 		if strings.HasPrefix(f, "@") {
@@ -223,6 +229,9 @@ func (sel selector) query() url.Values {
 type remainingCount struct {
 	N    int
 	More bool
+	// Before is set when the scan stopped at maxScanned: a re-run with
+	// --before Before goes on with the older messages.
+	Before string
 }
 
 func (r remainingCount) MarshalJSON() ([]byte, error) {
@@ -272,6 +281,12 @@ func (s *mailSession) selectMessages(sel selector, folderID string, skip func(gr
 		}
 		if scanned >= maxScanned {
 			rem.More = true
+			if sel.Search == "" && len(list.Value) > 0 {
+				// One second later, so messages sharing that second are not lost.
+				if t, err := time.Parse(time.RFC3339, list.Value[len(list.Value)-1].Received); err == nil {
+					rem.Before = t.Add(time.Second).UTC().Format(time.RFC3339)
+				}
+			}
 			return out, rem, nil
 		}
 		if q, err = nextQueryErr(s.a, list.NextLink); err != nil {
@@ -476,11 +491,12 @@ func (s *mailSession) printDryRun(cmd *cobra.Command, would string, set *bulkSet
 	a := s.a
 	if wantJSON(cmd) {
 		return a.printJSON(struct {
-			DryRun    bool           `json:"dry_run"`
-			Messages  []dryRunView   `json:"messages"`
-			Failed    []bulkEntry    `json:"failed"`
-			Remaining remainingCount `json:"remaining"`
-		}{true, views, nonNil(set.failed), set.remaining})
+			DryRun         bool           `json:"dry_run"`
+			Messages       []dryRunView   `json:"messages"`
+			Failed         []bulkEntry    `json:"failed"`
+			Remaining      remainingCount `json:"remaining"`
+			ContinueBefore string         `json:"continue_before,omitempty"`
+		}{true, views, nonNil(set.failed), set.remaining, set.remaining.Before})
 	}
 	a.println("%s", would)
 	for _, v := range views {
@@ -517,6 +533,8 @@ func (s *mailSession) printFailedAndRemaining(failed []bulkEntry, rem remainingC
 		a.println("  %s", a.t("bulk.failed_line", ref, f.Kind, f.Error))
 	}
 	switch {
+	case rem.Before != "":
+		a.println("%s", a.t("bulk.scan_cap", maxScanned, rem.Before))
 	case rem.More:
 		a.println("%s", a.t("bulk.remaining_more"))
 	case rem.N > 0:
@@ -555,11 +573,12 @@ func (s *mailSession) runBulk(cmd *cobra.Command, set *bulkSet, warnings []strin
 	a := s.a
 	if wantJSON(cmd) {
 		out := struct {
-			Done      []bulkEntry    `json:"done"`
-			Failed    []bulkEntry    `json:"failed"`
-			Remaining remainingCount `json:"remaining"`
-			Warnings  []string       `json:"warnings,omitempty"`
-		}{done, failed, set.remaining, warnings}
+			Done           []bulkEntry    `json:"done"`
+			Failed         []bulkEntry    `json:"failed"`
+			Remaining      remainingCount `json:"remaining"`
+			ContinueBefore string         `json:"continue_before,omitempty"`
+			Warnings       []string       `json:"warnings,omitempty"`
+		}{done, failed, set.remaining, set.remaining.Before, warnings}
 		if err := a.printJSON(out); err != nil {
 			return err
 		}
@@ -906,6 +925,9 @@ func (a *app) mailMarkBulk(cmd *cobra.Command, args []string, label string, patc
 	if err != nil {
 		return err
 	}
+	// Read state filters on the server too, so a sparse selection does not
+	// scan what is already done.
+	sel.readState = map[string]string{"read": "false", "unread": "true"}[label]
 	skip := map[string]func(graphMessage) bool{
 		"read":   func(m graphMessage) bool { return m.IsRead },
 		"unread": func(m graphMessage) bool { return !m.IsRead },

@@ -35,6 +35,16 @@ func TestRuleClassTable(t *testing.T) {
 		{"permanent", map[string]any{"permanentDelete": true}, "", nil, api.KindRefused},
 		{"empty", map[string]any{}, "", nil, api.KindValidation},
 		{"unknown", map[string]any{"teleport": true}, "", nil, api.KindValidation},
+		// A forward key with anything in it forwards; the guard never depends
+		// on whether an address parses.
+		{"odd address key", map[string]any{"forwardTo": []any{map[string]any{"emailAddress": map[string]any{"Address": "x@example.net"}}}}, "", nil, api.KindValidation},
+		{"name only", map[string]any{"redirectTo": []any{map[string]any{"emailAddress": map[string]any{"name": "Chef"}}}}, "", nil, api.KindValidation},
+		{"forward not a list", map[string]any{"forwardTo": "x@example.com"}, "", nil, api.KindValidation},
+		{"forward null", map[string]any{"forwardTo": nil, "markAsRead": true}, ClassWrite, nil, ""},
+		// Booleans are booleans.
+		{"permanent as string", map[string]any{"permanentDelete": "true"}, "", nil, api.KindValidation},
+		{"delete as number", map[string]any{"delete": float64(1)}, "", nil, api.KindValidation},
+		{"permanent false", map[string]any{"permanentDelete": false, "markAsRead": true}, ClassWrite, nil, ""},
 	} {
 		check, err := classifyRule(c.actions, toDeleted, enT)
 		if c.kind != "" {
@@ -63,10 +73,11 @@ func TestRuleUpdateClass(t *testing.T) {
 		old, next map[string]any
 		want      string
 	}{
-		{fwd, nil, ClassSend},   // only conditions change: still forwards
-		{fwd, fwd, ClassSend},   // keeps forwarding
-		{fwd, move, ClassWrite}, // stops forwarding
-		{move, fwd, ClassSend},  // starts forwarding
+		{fwd, nil, ClassSend},  // only conditions change: still forwards
+		{fwd, fwd, ClassSend},  // keeps forwarding
+		{fwd, move, ClassSend}, // Graph may merge actions: the forward may stay
+		{fwd, map[string]any{"forwardTo": []any{}, "moveToFolder": "Kunden"}, ClassWrite}, // clears it
+		{move, fwd, ClassSend}, // starts forwarding
 		{move, nil, ClassWrite},
 	} {
 		got, err := ruleUpdateClass(c.old, c.next, none, enT)
@@ -76,6 +87,28 @@ func TestRuleUpdateClass(t *testing.T) {
 	}
 	if got, _ := classifyRule(fwd, none, enT); got.Class != ClassSend {
 		t.Fatal("enable of a forwarding rule")
+	}
+	// An old rule the CLI cannot classify fails closed.
+	odd := map[string]any{"teleport": true}
+	if got, err := ruleUpdateClass(odd, nil, none, enT); err != nil || got.Class != ClassSend {
+		t.Fatalf("unknown old action: %+v %v", got, err)
+	}
+}
+
+// The list shows forwarding even when the rule would be refused or is odd.
+func TestRuleFacts(t *testing.T) {
+	none := func(string) bool { return false }
+	evil := map[string]any{"forwardTo": []any{map[string]any{"emailAddress": map[string]any{"address": "x@example.net"}}}, "permanentDelete": true}
+	f := ruleFacts(evil, none)
+	if !f.forwards || !reflect.DeepEqual(f.to, []string{"x@example.net"}) || !f.deletes {
+		t.Fatalf("%+v", f)
+	}
+	odd := map[string]any{"redirectTo": []any{map[string]any{"emailAddress": map[string]any{"name": "Chef"}}}}
+	if f := ruleFacts(odd, none); !f.forwards || len(f.to) != 0 {
+		t.Fatalf("%+v", f)
+	}
+	if f := ruleFacts(map[string]any{"moveToFolder": "deleted-id"}, func(s string) bool { return s == "deleted-id" }); !f.deletes || f.forwards {
+		t.Fatalf("%+v", f)
 	}
 }
 

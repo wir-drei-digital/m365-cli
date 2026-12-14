@@ -3,6 +3,7 @@ package e2e
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -587,4 +588,87 @@ func TestDraftEditBodyOnForwardRefused(t *testing.T) {
 	// A reply draft too.
 	out = jsonOut(t, e.run("mail", "reply", "work/1", "--body", "Danke", "--json"))
 	expectErr(t, e.run("mail", "draft", "edit", out["ref"].(string), "--body", "x"), 2, "refused")
+}
+
+// A rule moving into a folder under Deleted Items is saved with the folder
+// id; enabling it or changing its conditions is still class delete.
+func TestRuleToDeletedByID(t *testing.T) {
+	e, g, _ := mailEnv(t)
+	g.AddFolders("me", testfake.Folder{ID: "folder-alt", Name: "Alt", Parent: "folder-deleted"})
+	f := writeFile(t, "r.json", `{"displayName":"Weg","isEnabled":false,"actions":{"moveToFolder":"Deleted Items/Alt"}}`)
+	expectErr(t, e.run("rules", "create", "--file", f), 2, "refused")
+	expectOK(t, e.run("rules", "create", "--file", f, "--force"))
+	if g.Rules("me")[0]["actions"].(map[string]any)["moveToFolder"] != "folder-alt" {
+		t.Fatalf("%v", g.Rules("me")[0])
+	}
+	if r := jsonOut(t, e.run("rules", "--json"))["rules"].([]any)[0].(map[string]any); r["deletes"] != true {
+		t.Fatalf("%v", r)
+	}
+	n := len(g.Requests())
+	expectErr(t, e.run("rules", "enable", "1"), 2, "refused")
+	cond := writeFile(t, "c.json", `{"conditions":{"subjectContains":["x"]}}`)
+	expectErr(t, e.run("rules", "update", "1", "--file", cond), 2, "refused")
+	if writes(g, n) != 0 {
+		t.Fatal("refusal wrote")
+	}
+	expectOK(t, e.run("rules", "enable", "1", "--force"))
+}
+
+// A sparse selector that hits the scan cap says where to go on, so a re-run
+// with --before reaches the older matches instead of looping.
+func TestBulkScanCapContinues(t *testing.T) {
+	e, g, _ := mailEnv(t)
+	newsletters(g, 50100, "news@example.org")
+	old := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := 0; i < 5; i++ {
+		g.AddMessages("me", testfake.Message{ID: fmt.Sprintf("rare-%d", i), Subject: "x", From: "rare@example.net",
+			To: []string{"someone@example.com"}, Received: old.Add(-time.Duration(i) * time.Hour), Body: "x", UniqueBody: "x"})
+	}
+	r := e.run("mail", "archive", "--from", "@example.net", "--json")
+	expectOK(t, r)
+	m := jsonOut(t, r)
+	cont, _ := m["continue_before"].(string)
+	if m["remaining"] != "more" || cont == "" || len(m["done"].([]any)) != 0 {
+		t.Fatalf("%v", m)
+	}
+	r = e.run("mail", "archive", "--from", "@example.net", "--before", cont, "--json")
+	expectOK(t, r)
+	if m = jsonOut(t, r); len(m["done"].([]any)) != 5 || m["remaining"] != float64(0) {
+		t.Fatalf("%v", m)
+	}
+	if out := e.run("mail", "archive", "--from", "@example.net", "--dry-run"); !strings.Contains(out.stdout, "--before") {
+		t.Fatalf("%q", out.stdout)
+	}
+}
+
+// Raw moves can reach Deleted Items, so they need --force.
+func TestAPIMoveNeedsForce(t *testing.T) {
+	e, g, _ := mailEnv(t)
+	n := len(g.Requests())
+	expectErr(t, e.run("api", "POST", "/me/messages/"+testfake.MsgReply+"/move", "--data", `{"destinationId":"deleteditems"}`), 2, "refused")
+	expectErr(t, e.run("api", "POST", "/me/mailFolders/folder-inbox/move", "--data", `{"destinationId":"deleteditems"}`), 2, "refused")
+	if len(since(g, n)) != 0 {
+		t.Fatal("refusal sent requests")
+	}
+}
+
+// mail mark filters by read state on the server, so already-marked mail is
+// not scanned again.
+func TestMarkFiltersReadState(t *testing.T) {
+	e, g, _ := mailEnv(t)
+	newsletters(g, 30, "news@example.org")
+	for _, c := range []struct{ flag, want string }{{"--read", "isRead eq false"}, {"--unread", "isRead eq true"}} {
+		n := len(g.Requests())
+		expectOK(t, e.run("mail", "mark", "--from", "news@example.org", c.flag))
+		found := false
+		for _, r := range since(g, n) {
+			if r.Method == "GET" && strings.Contains(r.Path, "/messages") {
+				q, _ := url.ParseQuery(r.RawQuery)
+				found = found || strings.Contains(q.Get("$filter"), c.want)
+			}
+		}
+		if !found {
+			t.Fatalf("%s: no %q in the query", c.flag, c.want)
+		}
+	}
 }

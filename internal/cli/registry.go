@@ -146,7 +146,7 @@ var apiRules = []apiRule{
 	{"POST", "/me/mailFolders", ClassWrite, false},
 	{"POST", "/me/mailFolders/*/childFolders", ClassWrite, false},
 	{"PATCH", "/me/mailFolders/*", ClassWrite, false},
-	{"POST", "/me/mailFolders/*/move", ClassWrite, true},
+	{"POST", "/me/mailFolders/*/move", ClassDelete, true}, // may target Deleted Items
 	{"POST", "/me/mailFolders/*/copy", ClassWrite, true},
 	{"DELETE", "/me/mailFolders/*", ClassDelete, true},
 
@@ -154,7 +154,7 @@ var apiRules = []apiRule{
 	{"POST", "/me/mailFolders/*/messages", ClassWrite, false},
 	{"PATCH", "/me/messages/*", ClassWrite, false},
 	{"DELETE", "/me/messages/*", ClassDelete, false},
-	{"POST", "/me/messages/*/move", ClassWrite, true},
+	{"POST", "/me/messages/*/move", ClassDelete, true}, // may target Deleted Items
 	{"POST", "/me/messages/*/copy", ClassWrite, true},
 	{"POST", "/me/messages/*/createReply", ClassWrite, false},
 	{"POST", "/me/messages/*/createReplyAll", ClassWrite, false},

@@ -78,7 +78,8 @@ Later, check now and then whether the folders and rules still fit, and propose c
   `--subject`, `--search`, `--before`, `--since`, `--unread` (not on `mail mark`), `--limit`
   (default 500). Always run
   `--dry-run` first and show the user the count. One call changes at most `--limit` messages;
-  if `remaining` is not 0, run the same command again.
+  if `remaining` is not 0, run the same command again. If the result has `continue_before`, add
+  `--before <that value>` to go on with older mail.
 - Deleting is moving to Deleted Items (class `delete`, needs `--force`). Prefer `mail archive`
   unless the user said to delete. Nothing deletes for good.
 - `m365 categories --json`, `m365 categories create <name> --color <colour>`.
@@ -90,6 +91,8 @@ Later, check now and then whether the folders and rules still fit, and propose c
 - **A rule that forwards or redirects mail is class `send`.** It sends mail out on its own from
   then on. Never create, change or switch one on unless the user has confirmed exactly this
   rule and its recipients in this conversation; then it needs `--force` and `policy.send`.
+  Updating a forwarding rule stays `send` unless your file sets each of its forward actions to
+  `[]`.
   When the result has `warnings`, tell the user what they say. `permanentDelete` is always
   refused.
 - Rules and categories exist only in the user's own mailbox, not with `--mailbox`.

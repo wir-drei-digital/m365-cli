@@ -653,6 +653,7 @@ func (g *Graph) listMessages(w http.ResponseWriter, mb *mailbox, folderID string
 		froms[strings.ToLower(strings.ReplaceAll(m[1], "''", "'"))] = true
 	}
 	unread := strings.Contains(filter, "isRead eq false")
+	readOnly := strings.Contains(filter, "isRead eq true")
 	words := strings.ToLower(strings.Trim(search, `"`))
 	var hits []*Message
 	for _, m := range mb.messages {
@@ -660,6 +661,9 @@ func (g *Graph) listMessages(w http.ResponseWriter, mb *mailbox, folderID string
 			continue
 		}
 		if unread && m.IsRead {
+			continue
+		}
+		if readOnly && !m.IsRead {
 			continue
 		}
 		if !since.IsZero() && m.Received.Before(since) {

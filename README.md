@@ -290,7 +290,9 @@ renamed, moved or deleted. Deleting a folder moves it to Deleted Items; it is cl
 selector: `--in <folder>` (default inbox), `--from <address|@domain>` (repeatable), `--subject`,
 `--search`, `--before`, `--since`, `--unread` (not on `mail mark`), `--limit` (default 500, at most 5,000). They never
 change more than `--limit` messages: the output says how many are left (`remaining`), so the same
-command run again takes the next batch. Requests go out in batches of 20. `--dry-run` lists what
+command run again takes the next batch. One call scans at most 50,000 messages; when a sparse
+selection stops there, the output carries `continue_before`, and the same command with
+`--before <that time>` goes on with the older mail. Requests go out in batches of 20. `--dry-run` lists what
 would change, as class `read`. If some messages fail, the others stay done: the result lists
 `done` and `failed` on stdout, and the error line on stderr is kind `partial`.
 
@@ -323,7 +325,8 @@ m365 rules disable 2                         # enable, and delete --force
 that forwards or redirects (`forwardTo`, `forwardAsAttachmentTo`, `redirectTo`) keeps sending
 mail out of the mailbox on its own, so it is class `send`: it needs `--force` and
 `policy.send`, and the output carries a warning that names the recipients. Agents must confirm
-such a rule with the person first. A rule that deletes is class `delete`. `permanentDelete` is
+such a rule with the person first. Changing a forwarding rule stays class `send` unless the file
+sets each forward it had to `[]`. A rule that deletes is class `delete`. `permanentDelete` is
 always refused. Rules and categories exist only in the own mailbox; `--mailbox` is refused.
 
 ## Calendar
@@ -497,7 +500,8 @@ never replayed (`outcome_unknown`).
   allows only `GET`.
 - **`api` is not a bypass.** Known paths inherit their class (paths under `/users/<address>/`
   count like `/me/`); unknown mutations count as `send`; `DELETE` always needs `--force`. Calendar
-  mutations through `api` count as `send`, since they may notify attendees. The path is classified
+  mutations through `api` count as `send`, since they may notify attendees; `…/move` of messages
+  or folders counts as `delete`, since it may target Deleted Items. The path is classified
   exactly as it is sent: paths with `#`, backslashes, encoded slashes or backslashes (`%2F`,
   `%5C`) or `.`/`..` segments are refused with kind `usage`.
 - **Credential confinement.** In local mode the token goes only to `https://graph.microsoft.com`
