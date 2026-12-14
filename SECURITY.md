@@ -4,7 +4,7 @@
 
 `m365` signs in as you, with delegated permissions only: it can never do more than you can, and
 only within the scopes it asked for. Which scopes those are depends on the account's
-configuration (see the table in [README.md](README.md#sign-in)). With the defaults that means:
+configuration (see the table in [docs/reference.md](docs/reference.md#sign-in)). With the defaults that means:
 read and change your mail and drafts, read and change your calendar, read your contacts and
 people. It can send mail only if you set `policy.send: true`, which adds `Mail.Send` to the next
 sign-in. It reaches shared mailboxes only if you configure them, which adds the `.Shared` scopes.

@@ -1,7 +1,7 @@
 # Setting up m365 in an organisation
 
 What an organisation does once, and what each person whose mailbox an agent uses does. The
-README has the details; this is the order.
+[reference](reference.md) has the details; this is the order.
 
 ## 1. The administrator, once per tenant
 
