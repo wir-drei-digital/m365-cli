@@ -75,10 +75,15 @@ var registry = []Spec{
 	{Command: "init", Class: ClassNone, Scopes: []string{}, Summary: "Interactive setup; needs a terminal"},
 	{Command: "mail attachment", Class: ClassRead, Method: http.MethodGet, Path: "/me/messages/{id}/attachments", Scopes: mailScopes, Summary: "List a message's attachments, or save one"},
 	{Command: "mail draft", Class: ClassWrite, Method: http.MethodPost, Path: "/me/messages", Scopes: mailScopes, Summary: "Save a new message as a draft"},
+	{Command: "mail folder create", Class: ClassWrite, Method: http.MethodPost, Path: "/me/mailFolders/{id}/childFolders", Scopes: mailScopes, Summary: "Create a folder by path (--parents for missing levels)"},
+	{Command: "mail folder delete", Class: ClassDelete, Method: http.MethodPost, Path: "/me/mailFolders/{id}/move", Scopes: mailScopes, LeavesMailbox: true, Summary: "Move a folder with its contents to Deleted Items"},
+	{Command: "mail folder move", Class: ClassWrite, Method: http.MethodPost, Path: "/me/mailFolders/{id}/move", Scopes: mailScopes, LeavesMailbox: true, EscalatesTo: ClassDelete, Summary: "Move a folder below another; into Deleted Items is class delete"},
+	{Command: "mail folder rename", Class: ClassWrite, Method: http.MethodPatch, Path: "/me/mailFolders/{id}", Scopes: mailScopes, Summary: "Rename a folder"},
+	{Command: "mail folders", Class: ClassRead, Method: http.MethodGet, Path: "/me/mailFolders", Scopes: mailScopes, Summary: "List all folders as a tree with paths and counts"},
 	{Command: "mail forward", Class: ClassWrite, Method: http.MethodPost, Path: "/me/messages/{id}/createForward", Scopes: mailScopes, FlagClass: sendFlag, FlagScopes: sendFlagScopes, Summary: "Save a forward as a draft (--send sends it)"},
 	{Command: "mail list", Class: ClassRead, Method: http.MethodGet, Path: "/me/mailFolders/{folder}/messages", Scopes: mailScopes, Summary: "List messages in a folder, newest first"},
 	{Command: "mail mark", Class: ClassWrite, Method: http.MethodPatch, Path: "/me/messages/{id}", Scopes: mailScopes, Summary: "Mark a message read, unread, flagged or unflagged"},
-	{Command: "mail move", Class: ClassWrite, Method: http.MethodPost, Path: "/me/messages/{id}/move", Scopes: mailScopes, LeavesMailbox: true, Summary: "Move a message to another folder"},
+	{Command: "mail move", Class: ClassWrite, Method: http.MethodPost, Path: "/me/messages/{id}/move", Scopes: mailScopes, LeavesMailbox: true, EscalatesTo: ClassDelete, Summary: "Move a message to another folder"},
 	{Command: "mail read", Class: ClassRead, Method: http.MethodGet, Path: "/me/messages/{id}", Scopes: mailScopes, Summary: "Show a message as clean text (does not mark it read)"},
 	{Command: "mail reply", Class: ClassWrite, Method: http.MethodPost, Path: "/me/messages/{id}/createReply", Scopes: mailScopes, FlagClass: sendFlag, FlagScopes: sendFlagScopes, Summary: "Save a reply as a draft (--all for everyone, --send sends it)"},
 	{Command: "mail search", Class: ClassRead, Method: http.MethodGet, Path: "/me/messages", Scopes: mailScopes, Summary: "Search messages, newest first"},
@@ -113,6 +118,13 @@ type apiRule struct {
 // attendees, which a raw request cannot rule out.
 var apiRules = []apiRule{
 	{"POST", "/me/calendar/getSchedule", ClassRead, false},
+
+	{"POST", "/me/mailFolders", ClassWrite, false},
+	{"POST", "/me/mailFolders/*/childFolders", ClassWrite, false},
+	{"PATCH", "/me/mailFolders/*", ClassWrite, false},
+	{"POST", "/me/mailFolders/*/move", ClassWrite, true},
+	{"POST", "/me/mailFolders/*/copy", ClassWrite, true},
+	{"DELETE", "/me/mailFolders/*", ClassDelete, true},
 
 	{"POST", "/me/messages", ClassWrite, false},
 	{"POST", "/me/mailFolders/*/messages", ClassWrite, false},

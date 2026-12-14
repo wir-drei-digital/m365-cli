@@ -231,7 +231,7 @@ func TestSetUnset(t *testing.T) {
 }
 
 func TestScopes(t *testing.T) {
-	base := []string{"Calendars.ReadWrite", "Contacts.Read", "Mail.ReadWrite", "People.Read", "User.Read"}
+	base := []string{"Calendars.ReadWrite", "Contacts.Read", "Mail.ReadWrite", "MailboxSettings.ReadWrite", "People.Read", "User.Read"}
 	if got := Scopes(nil); !reflect.DeepEqual(got, base) {
 		t.Fatalf("default %v", got)
 	}
@@ -240,7 +240,7 @@ func TestScopes(t *testing.T) {
 		t.Fatalf("no send, no mailboxes %v", got)
 	}
 	a.Policy.Send = true
-	if got := Scopes(a); !reflect.DeepEqual(got, append(append([]string{}, base[:3]...), "Mail.Send", "People.Read", "User.Read")) {
+	if got := Scopes(a); !reflect.DeepEqual(got, append(append([]string{}, base[:3]...), "Mail.Send", "MailboxSettings.ReadWrite", "People.Read", "User.Read")) {
 		t.Fatalf("send %v", got)
 	}
 	a.Policy.Send = false
@@ -436,6 +436,20 @@ func TestResolveRejectsBadTimezone(t *testing.T) {
 	for _, tz := range []string{"UTC", "Europe/Zurich", "America/New_York"} {
 		if !ValidTimezone(tz) {
 			t.Errorf("%s should be valid", tz)
+		}
+	}
+}
+
+func TestScopesIncludeMailboxSettings(t *testing.T) {
+	for _, a := range []*Account{nil, {}} {
+		found := false
+		for _, s := range Scopes(a) {
+			if s == "MailboxSettings.ReadWrite" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal(Scopes(a))
 		}
 	}
 }

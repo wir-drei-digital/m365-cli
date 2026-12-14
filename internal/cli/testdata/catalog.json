@@ -174,6 +174,59 @@
       "summary": "Save a new message as a draft"
     },
     {
+      "command": "mail folder create",
+      "class": "write",
+      "method": "POST",
+      "path": "/me/mailFolders/{id}/childFolders",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "Create a folder by path (--parents for missing levels)"
+    },
+    {
+      "command": "mail folder delete",
+      "class": "delete",
+      "method": "POST",
+      "path": "/me/mailFolders/{id}/move",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "summary": "Move a folder with its contents to Deleted Items"
+    },
+    {
+      "command": "mail folder move",
+      "class": "write",
+      "method": "POST",
+      "path": "/me/mailFolders/{id}/move",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "leaves_mailbox": true,
+      "escalates_to": "delete",
+      "summary": "Move a folder below another; into Deleted Items is class delete"
+    },
+    {
+      "command": "mail folder rename",
+      "class": "write",
+      "method": "PATCH",
+      "path": "/me/mailFolders/{id}",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "Rename a folder"
+    },
+    {
+      "command": "mail folders",
+      "class": "read",
+      "method": "GET",
+      "path": "/me/mailFolders",
+      "scopes": [
+        "Mail.ReadWrite"
+      ],
+      "summary": "List all folders as a tree with paths and counts"
+    },
+    {
       "command": "mail forward",
       "class": "write",
       "method": "POST",
@@ -220,6 +273,7 @@
         "Mail.ReadWrite"
       ],
       "leaves_mailbox": true,
+      "escalates_to": "delete",
       "summary": "Move a message to another folder"
     },
     {

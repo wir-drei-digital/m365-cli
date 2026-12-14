@@ -658,7 +658,7 @@ func TestMailSharedMailbox(t *testing.T) {
 	// The folder hint is the same for every mailbox and works in any shell.
 	m = expectErr(t, e.run("mail", "list", "--mailbox", "office", "--folder", "Nowhere"), 2, "usage")
 	if msg := m["error"].(string); strings.Contains(msg, "office@example.com") || strings.Contains(msg, "'") ||
-		!strings.Contains(msg, "m365 api GET /me/mailFolders") || !strings.Contains(msg, "displayName") {
+		!strings.Contains(msg, "m365 mail folders") || !strings.Contains(msg, "--mailbox") {
 		t.Fatalf("%v", msg)
 	}
 	m = expectErr(t, e.run("mail", "list", "--mailbox", "team"), 1, "forbidden")

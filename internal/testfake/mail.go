@@ -17,9 +17,10 @@ import (
 // mail commands use. Every message, address and attachment in tests is
 // invented. All state is guarded by Graph.mu.
 
-// Folder is a mail folder of the fake.
+// Folder is a mail folder of the fake. Parent is the parent's id, empty
+// for a top-level folder.
 type Folder struct {
-	ID, Name, WellKnown string
+	ID, Name, WellKnown, Parent string
 }
 
 // Attachment is an attachment of a fake message. Kind is "file", "item" or
@@ -72,12 +73,12 @@ type mailbox struct {
 // DefaultFolders are the well-known folders every fake mailbox has.
 func DefaultFolders() []Folder {
 	return []Folder{
-		{"folder-inbox", "Inbox", "inbox"},
-		{"folder-sent", "Sent Items", "sentitems"},
-		{"folder-drafts", "Drafts", "drafts"},
-		{"folder-archive", "Archive", "archive"},
-		{"folder-deleted", "Deleted Items", "deleteditems"},
-		{"folder-junk", "Junk Email", "junkemail"},
+		{"folder-inbox", "Inbox", "inbox", ""},
+		{"folder-sent", "Sent Items", "sentitems", ""},
+		{"folder-drafts", "Drafts", "drafts", ""},
+		{"folder-archive", "Archive", "archive", ""},
+		{"folder-deleted", "Deleted Items", "deleteditems", ""},
+		{"folder-junk", "Junk Email", "junkemail", ""},
 	}
 }
 
@@ -172,12 +173,150 @@ func (mb *mailbox) find(id string) *Message {
 }
 
 func (mb *mailbox) folder(ref string) (Folder, bool) {
-	for _, f := range mb.folders {
-		if f.ID == ref || (f.WellKnown != "" && strings.EqualFold(f.WellKnown, ref)) {
-			return f, true
-		}
+	if i := mb.folderIndex(ref); i >= 0 {
+		return mb.folders[i], true
 	}
 	return Folder{}, false
+}
+
+func (mb *mailbox) folderIndex(ref string) int {
+	for i, f := range mb.folders {
+		if f.ID == ref || (f.WellKnown != "" && strings.EqualFold(f.WellKnown, ref)) {
+			return i
+		}
+	}
+	return -1
+}
+
+// folderJSON is a mailFolder with its counts.
+func (mb *mailbox) folderJSON(f Folder) map[string]any {
+	children, total, unread := 0, 0, 0
+	for _, c := range mb.folders {
+		if c.Parent == f.ID {
+			children++
+		}
+	}
+	for _, m := range mb.messages {
+		if m.Folder == f.ID {
+			total++
+			if !m.IsRead {
+				unread++
+			}
+		}
+	}
+	return map[string]any{"id": f.ID, "displayName": f.Name, "parentFolderId": f.Parent,
+		"childFolderCount": children, "totalItemCount": total, "unreadItemCount": unread}
+}
+
+// children lists the folders below parent ("" for the top level).
+func (mb *mailbox) children(parent string) []map[string]any {
+	vals := []map[string]any{}
+	for _, f := range mb.folders {
+		if f.Parent == parent {
+			vals = append(vals, mb.folderJSON(f))
+		}
+	}
+	return vals
+}
+
+// serveFolder answers the folder routes below /mailFolders.
+func (g *Graph) serveFolder(w http.ResponseWriter, r *http.Request, mb *mailbox, segs []string, body []byte) bool {
+	create := func(parent string) {
+		var in struct {
+			DisplayName string `json:"displayName"`
+		}
+		if json.Unmarshal(body, &in) != nil || in.DisplayName == "" {
+			graphError(w, 400, "ErrorInvalidRequest")
+			return
+		}
+		for _, f := range mb.folders {
+			if f.Parent == parent && strings.EqualFold(f.Name, in.DisplayName) {
+				graphError(w, 409, "ErrorFolderExists")
+				return
+			}
+		}
+		f := Folder{ID: g.nextID("folder"), Name: in.DisplayName, Parent: parent}
+		mb.folders = append(mb.folders, f)
+		writeJSON(w, 201, mb.folderJSON(f))
+	}
+	switch {
+	case len(segs) == 0 && r.Method == "GET":
+		writeJSON(w, 200, map[string]any{"value": mb.children("")})
+	case len(segs) == 0 && r.Method == "POST":
+		create("")
+	case len(segs) >= 1:
+		i := mb.folderIndex(segs[0])
+		if i < 0 {
+			graphError(w, 404, "ErrorItemNotFound")
+			return true
+		}
+		f := mb.folders[i]
+		switch {
+		case len(segs) == 1 && r.Method == "GET":
+			writeJSON(w, 200, mb.folderJSON(f))
+		case len(segs) == 1 && r.Method == "PATCH":
+			var in struct {
+				DisplayName string `json:"displayName"`
+			}
+			if json.Unmarshal(body, &in) != nil || in.DisplayName == "" {
+				graphError(w, 400, "ErrorInvalidRequest")
+				return true
+			}
+			mb.folders[i].Name = in.DisplayName
+			writeJSON(w, 200, mb.folderJSON(mb.folders[i]))
+		case len(segs) == 1 && r.Method == "DELETE":
+			mb.folders = append(mb.folders[:i], mb.folders[i+1:]...)
+			w.WriteHeader(204)
+		case len(segs) == 2 && segs[1] == "childFolders" && r.Method == "GET":
+			writeJSON(w, 200, map[string]any{"value": mb.children(f.ID)})
+		case len(segs) == 2 && segs[1] == "childFolders" && r.Method == "POST":
+			create(f.ID)
+		case len(segs) == 2 && segs[1] == "move" && r.Method == "POST":
+			var in struct {
+				DestinationID string `json:"destinationId"`
+			}
+			if json.Unmarshal(body, &in) != nil {
+				graphError(w, 400, "ErrorInvalidRequest")
+				return true
+			}
+			d, ok := mb.folder(in.DestinationID)
+			if !ok {
+				graphError(w, 400, "ErrorInvalidIdMalformed")
+				return true
+			}
+			for _, c := range mb.folders {
+				if c.Parent == d.ID && strings.EqualFold(c.Name, f.Name) {
+					graphError(w, 409, "ErrorFolderExists")
+					return true
+				}
+			}
+			mb.folders[i].Parent = d.ID
+			writeJSON(w, 201, mb.folderJSON(mb.folders[i]))
+		default:
+			return false
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+// Folders returns copies of the folders of mailbox key.
+func (g *Graph) Folders(key string) []Folder {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if mb := g.mail[strings.ToLower(key)]; mb != nil {
+		return append([]Folder(nil), mb.folders...)
+	}
+	return nil
+}
+
+// AddFolders adds folders to mailbox key.
+func (g *Graph) AddFolders(key string, fs ...Folder) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	mb := g.mail[strings.ToLower(key)]
+	mb.folders = append(mb.folders, fs...)
 }
 
 func graphError(w http.ResponseWriter, status int, code string) {
@@ -288,12 +427,6 @@ func (g *Graph) serveMail(w http.ResponseWriter, r *http.Request, body []byte) b
 	}
 	q := r.URL.Query()
 	switch {
-	case len(segs) == 1 && segs[0] == "mailFolders" && r.Method == "GET":
-		var vals []map[string]any
-		for _, f := range mb.folders {
-			vals = append(vals, map[string]any{"id": f.ID, "displayName": f.Name})
-		}
-		writeJSON(w, 200, map[string]any{"value": vals})
 	case len(segs) == 3 && segs[0] == "mailFolders" && segs[2] == "messages" && r.Method == "GET":
 		f, ok := mb.folder(segs[1])
 		if !ok {
@@ -301,6 +434,8 @@ func (g *Graph) serveMail(w http.ResponseWriter, r *http.Request, body []byte) b
 			return true
 		}
 		g.listMessages(w, mb, f.ID, q)
+	case segs[0] == "mailFolders" && !(len(segs) == 3 && segs[2] == "messages"):
+		return g.serveFolder(w, r, mb, segs[1:], body)
 	case len(segs) == 1 && segs[0] == "messages" && r.Method == "GET":
 		g.listMessages(w, mb, "", q)
 	case len(segs) == 1 && segs[0] == "messages" && r.Method == "POST":
@@ -644,7 +779,7 @@ func (g *Graph) SeedSample() {
 	day := func(d, h int) time.Time { return time.Date(2026, 11, d, h, 0, 0, 0, time.UTC) }
 	long := strings.Repeat("Newsletter text line with some words.\n", 140) // ~5,300 characters
 	g.SeedMail("me", []Folder{
-		{"folder-projects", "Projects", ""}, {"folder-c1", "Clients", ""}, {"folder-c2", "clients", ""},
+		{"folder-projects", "Projects", "", ""}, {"folder-c1", "Clients", "", ""}, {"folder-c2", "clients", "", ""},
 	}, []Message{
 		{ID: MsgReply, Subject: "RE: Offer", FromName: "Anna Example", From: "anna@example.com",
 			To: []string{"someone@example.com"}, Received: day(30, 9), ConversationID: "conv-1",

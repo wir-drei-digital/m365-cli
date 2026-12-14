@@ -542,8 +542,9 @@ func (a *app) mailMoveCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "move <ref> --folder <folder>",
 		Short: lookupSpec("mail move").Summary,
-		Long: "Move a message to inbox, archive, deleted, junk, drafts, sent, or a top-level folder\n" +
-			"by name. The ref keeps pointing at the message. Refused in proxy mode.",
+		Long: "Move a message to inbox, archive, deleted, junk, drafts, sent, or a folder by path\n" +
+			"(Kunden/Muster). The ref keeps pointing at the message. Moving into Deleted Items is\n" +
+			"class delete and needs --force. Refused in proxy mode.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			spec := lookupSpec("mail move")
@@ -551,13 +552,28 @@ func (a *app) mailMoveCommand() *cobra.Command {
 			if strings.TrimSpace(folder) == "" {
 				return api.New(api.KindUsage, a.t("mail.need_folder"))
 			}
-			s, id, err := a.openMail(cmd, spec.Command, spec.Class, spec.LeavesMailbox, args[0])
+			class := spec.Class
+			if wk, ok := wellKnownFolders[strings.ToLower(strings.TrimSpace(folder))]; ok && wk == "deleteditems" {
+				class = ClassDelete
+			}
+			s, id, err := a.openMail(cmd, spec.Command, class, spec.LeavesMailbox, args[0])
 			if err != nil {
 				return err
 			}
 			dest, err := s.resolveFolder(folder)
 			if err != nil {
 				return err
+			}
+			if class != ClassDelete {
+				del, err := s.destIsDeleted(folder)
+				if err != nil {
+					return err
+				}
+				if del {
+					if err := a.checkRisk(cmd, spec.Command, ClassDelete, spec.LeavesMailbox, a.currentAccount(cmd)); err != nil {
+						return err
+					}
+				}
 			}
 			resp, err := s.do(http.MethodPost, msgPath(id)+"/move", nil, map[string]string{"destinationId": dest})
 			if err != nil {
