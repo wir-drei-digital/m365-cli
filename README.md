@@ -26,6 +26,9 @@ Or download a binary from [GitHub Releases](https://github.com/wir-drei-digital/
 Each release also ships `checksums.txt` and a `m365-proxyonly` build for Linux (see
 [Access modes](#access-modes)).
 
+Setting it up for a whole organisation (admin consent, shared mailboxes, each person's first
+sign-in): [docs/organisation-setup.md](docs/organisation-setup.md).
+
 ### Windows
 
 Tested on Windows 11 (ARM64 natively, amd64 under emulation): browser sign-in, the token key in
