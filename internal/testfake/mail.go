@@ -172,7 +172,13 @@ func copyMessage(m *Message) Message {
 	return c
 }
 
+// RestIDPrefix marks the ids $search answers with: real Graph ignores
+// Prefer IdType="ImmutableId" there and returns REST ids (measured), which
+// change when a message moves. The fake accepts both forms everywhere.
+const RestIDPrefix = "AAMk-"
+
 func (mb *mailbox) find(id string) *Message {
+	id = strings.TrimPrefix(id, RestIDPrefix)
 	for _, m := range mb.messages {
 		if m.ID == id {
 			return m
@@ -500,6 +506,21 @@ func (g *Graph) serveMail(w http.ResponseWriter, r *http.Request, body []byte) b
 		g.listMessages(w, mb, f.ID, q)
 	case segs[0] == "mailFolders" && !(len(segs) == 3 && segs[2] == "messages"):
 		return g.serveFolder(w, r, mb, segs[1:], body)
+	case len(segs) == 1 && segs[0] == "translateExchangeIds" && r.Method == "POST":
+		var in struct {
+			InputIDs     []string `json:"inputIds"`
+			SourceIDType string   `json:"sourceIdType"`
+			TargetIDType string   `json:"targetIdType"`
+		}
+		if json.Unmarshal(body, &in) != nil || in.SourceIDType != "restId" || in.TargetIDType != "restImmutableEntryId" || len(in.InputIDs) > 1000 {
+			graphError(w, 400, "ErrorInvalidRequest")
+			return true
+		}
+		vals := []map[string]any{}
+		for _, id := range in.InputIDs {
+			vals = append(vals, map[string]any{"sourceId": id, "targetId": strings.TrimPrefix(id, RestIDPrefix)})
+		}
+		writeJSON(w, 200, map[string]any{"value": vals})
 	case len(segs) == 2 && segs[0] == "outlook" && segs[1] == "masterCategories" && r.Method == "GET":
 		vals := []map[string]any{}
 		for _, c := range mb.categories {
@@ -712,7 +733,11 @@ func (g *Graph) listMessages(w http.ResponseWriter, mb *mailbox, folderID string
 	}
 	vals := []map[string]any{}
 	for _, m := range hits {
-		vals = append(vals, messageJSON(m, false))
+		v := messageJSON(m, false)
+		if search != "" {
+			v["id"] = RestIDPrefix + m.ID
+		}
+		vals = append(vals, v)
 	}
 	out["value"] = vals
 	writeJSON(w, 200, out)

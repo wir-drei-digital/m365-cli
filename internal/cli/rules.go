@@ -179,39 +179,21 @@ func classifyRule(actions map[string]any, toDeleted func(folder string) bool, t 
 // ruleUpdateClass is the class of an update: the new actions, or with none
 // given the old ones, which the rule keeps.
 //
-// Whether Graph replaces or merges the actions on PATCH is not measured, so
-// an update of a forwarding rule stays send unless the file clears every
-// forward the rule had. An old rule the CLI cannot read fails closed to send.
+// Graph replaces the actions on PATCH (measured), so new actions are classed
+// alone. An old rule the CLI cannot read fails closed to send.
 func ruleUpdateClass(old, next map[string]any, toDeleted func(string) bool, t translator) (ruleCheck, error) {
-	if next == nil {
-		c, err := classifyRule(old, toDeleted, t)
-		if err == nil {
-			return c, nil
-		}
-		var e *api.Error
-		if errors.As(err, &e) && e.Kind == api.KindRefused {
-			return c, err
-		}
-		return failClosed(ruleFacts(old, toDeleted), t), nil
+	if next != nil {
+		return classifyRule(next, toDeleted, t)
 	}
-	c, err := classifyRule(next, toDeleted, t)
-	if err != nil {
-		return c, err
-	}
-	of := ruleFacts(old, toDeleted)
-	if !of.forwards || c.Class == ClassSend {
+	c, err := classifyRule(old, toDeleted, t)
+	if err == nil {
 		return c, nil
 	}
-	for _, k := range forwardActions {
-		if v, had := old[k]; had && set(v) {
-			if nv, given := next[k]; !given || set(nv) {
-				fc := failClosed(of, t)
-				fc.Deletes = c.Deletes
-				return fc, nil
-			}
-		}
+	var e *api.Error
+	if errors.As(err, &e) && e.Kind == api.KindRefused {
+		return c, err
 	}
-	return c, nil
+	return failClosed(ruleFacts(old, toDeleted), t), nil
 }
 
 // failClosed is class send, naming the recipients it knows.

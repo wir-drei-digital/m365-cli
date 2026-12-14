@@ -690,3 +690,38 @@ func TestMarkUnreadBySelector(t *testing.T) {
 		}
 	}
 }
+
+// $search answers with REST ids; the CLI turns them into immutable ids, so a
+// message keeps one ref whether found by listing or by search.
+func TestSearchKeepsImmutableIDs(t *testing.T) {
+	e, g, _ := mailEnv(t)
+	newsletters(g, 3, "news@example.org")
+	list := jsonOut(t, e.run("mail", "list", "--json"))["messages"].([]any)
+	refs := map[string]string{}
+	for _, m := range list {
+		mm := m.(map[string]any)
+		refs[mm["id"].(string)] = mm["ref"].(string)
+	}
+	found := jsonOut(t, e.run("mail", "search", "Issue", "--json"))["messages"].([]any)
+	if len(found) != 3 {
+		t.Fatalf("%d found", len(found))
+	}
+	for _, m := range found {
+		mm := m.(map[string]any)
+		id := mm["id"].(string)
+		if strings.HasPrefix(id, testfake.RestIDPrefix) || refs[id] != mm["ref"] {
+			t.Fatalf("search %v vs list %v", mm, refs[id])
+		}
+	}
+	r := e.run("mail", "archive", "--search", "Issue", "--json")
+	expectOK(t, r)
+	done, _, _ := bulkOut(t, r)
+	for _, d := range done {
+		if id := d.(map[string]any)["id"].(string); strings.HasPrefix(id, testfake.RestIDPrefix) {
+			t.Fatalf("bulk kept a REST id: %s", id)
+		}
+	}
+	if len(done) != 3 {
+		t.Fatalf("%d done", len(done))
+	}
+}

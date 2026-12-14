@@ -280,6 +280,7 @@ func TestClassifyAPI(t *testing.T) {
 		{"GET", "/me/messages", ClassRead, false},
 		{"GET", "/anything/at/all", ClassRead, false},
 		{"POST", "/me/calendar/getSchedule", ClassRead, false},
+		{"POST", "/me/translateExchangeIds", ClassRead, false},
 		{"POST", "/me/messages", ClassWrite, false},
 		{"PATCH", "/me/messages/AAMk", ClassWrite, false},
 		{"PATCH", "/users/office@example.com/messages/AAMk", ClassWrite, false},

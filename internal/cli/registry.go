@@ -143,6 +143,8 @@ var apiRules = []apiRule{
 	{"PATCH", "/me/mailFolders/*/messageRules/*", ClassSend, true},
 	{"DELETE", "/me/mailFolders/*/messageRules/*", ClassDelete, true},
 
+	{"POST", "/me/translateExchangeIds", ClassRead, false},
+
 	{"POST", "/me/mailFolders", ClassWrite, false},
 	{"POST", "/me/mailFolders/*/childFolders", ClassWrite, false},
 	{"PATCH", "/me/mailFolders/*", ClassWrite, false},

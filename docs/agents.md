@@ -91,8 +91,8 @@ Later, check now and then whether the folders and rules still fit, and propose c
 - **A rule that forwards or redirects mail is class `send`.** It sends mail out on its own from
   then on. Never create, change or switch one on unless the user has confirmed exactly this
   rule and its recipients in this conversation; then it needs `--force` and `policy.send`.
-  Updating a forwarding rule stays `send` unless your file sets each of its forward actions to
-  `[]`.
+  Changing only the conditions of a forwarding rule stays `send`. New `actions` replace the old
+  ones whole, so always pass the complete actions.
   When the result has `warnings`, tell the user what they say. `permanentDelete` is always
   refused.
 - Rules and categories exist only in the user's own mailbox, not with `--mailbox`.

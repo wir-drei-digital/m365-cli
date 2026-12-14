@@ -267,6 +267,11 @@ func (s *mailSession) selectMessages(sel selector, folderID string, skip func(gr
 		if err := s.decode(resp, "GET messages", &list); err != nil {
 			return nil, rem, err
 		}
+		if sel.Search != "" {
+			if err := s.immutableIDs(list.Value); err != nil {
+				return nil, rem, err
+			}
+		}
 		for _, m := range list.Value {
 			scanned++
 			if !validID(m.ID) || !sel.matches(m) || (skip != nil && skip(m)) {
@@ -1061,4 +1066,47 @@ func (a *app) mailSendersCommand() *cobra.Command {
 	}
 	addSelectorFlags(cmd, true, 1000)
 	return cmd
+}
+
+// maxTranslate is how many ids one translateExchangeIds call takes.
+const maxTranslate = 1000
+
+// immutableIDs replaces the ids of messages found by $search, which Graph
+// answers with REST ids even when immutable ids are asked for (measured);
+// REST ids change when a message moves. translateExchangeIds gives the
+// immutable id a listing returns.
+func (s *mailSession) immutableIDs(msgs []graphMessage) error {
+	for start := 0; start < len(msgs); start += maxTranslate {
+		chunk := msgs[start:min(start+maxTranslate, len(msgs))]
+		ids := make([]string, len(chunk))
+		for i, m := range chunk {
+			ids[i] = m.ID
+		}
+		resp, err := s.do(http.MethodPost, "/translateExchangeIds", nil, map[string]any{
+			"inputIds": ids, "sourceIdType": "restId", "targetIdType": "restImmutableEntryId"})
+		if err != nil {
+			return err
+		}
+		var out struct {
+			Value []struct {
+				SourceID string `json:"sourceId"`
+				TargetID string `json:"targetId"`
+			} `json:"value"`
+		}
+		if err := s.decode(resp, "POST translateExchangeIds", &out); err != nil {
+			return err
+		}
+		to := map[string]string{}
+		for _, v := range out.Value {
+			if validID(v.TargetID) {
+				to[v.SourceID] = v.TargetID
+			}
+		}
+		for i := range chunk {
+			if t, ok := to[chunk[i].ID]; ok {
+				chunk[i].ID = t
+			}
+		}
+	}
+	return nil
 }

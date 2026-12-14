@@ -73,11 +73,10 @@ func TestRuleUpdateClass(t *testing.T) {
 		old, next map[string]any
 		want      string
 	}{
-		{fwd, nil, ClassSend},  // only conditions change: still forwards
-		{fwd, fwd, ClassSend},  // keeps forwarding
-		{fwd, move, ClassSend}, // Graph may merge actions: the forward may stay
-		{fwd, map[string]any{"forwardTo": []any{}, "moveToFolder": "Kunden"}, ClassWrite}, // clears it
-		{move, fwd, ClassSend}, // starts forwarding
+		{fwd, nil, ClassSend},   // only conditions change: still forwards
+		{fwd, fwd, ClassSend},   // keeps forwarding
+		{fwd, move, ClassWrite}, // Graph replaces the actions (measured): it stops forwarding
+		{move, fwd, ClassSend},  // starts forwarding
 		{move, nil, ClassWrite},
 	} {
 		got, err := ruleUpdateClass(c.old, c.next, none, enT)

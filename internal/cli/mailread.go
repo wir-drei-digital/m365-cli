@@ -213,6 +213,9 @@ func (a *app) mailSearchCommand() *cobra.Command {
 			if err := s.decode(resp, "GET messages", &list); err != nil {
 				return err
 			}
+			if err := s.immutableIDs(list.Value); err != nil {
+				return err
+			}
 			sort.SliceStable(list.Value, func(i, j int) bool {
 				ti, _ := time.Parse(time.RFC3339, list.Value[i].Received)
 				tj, _ := time.Parse(time.RFC3339, list.Value[j].Received)

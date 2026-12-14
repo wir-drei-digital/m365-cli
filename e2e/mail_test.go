@@ -184,7 +184,13 @@ func TestMailSearch(t *testing.T) {
 	if msgs[0].(map[string]any)["id"] != testfake.MsgReply || msgs[2].(map[string]any)["id"] != testfake.MsgSent {
 		t.Fatalf("order %v", msgs)
 	}
-	req := lastReq(t, g)
+	// The last request translates the REST ids of the search; the one before
+	// is the search.
+	reqs := g.Requests()
+	if last := reqs[len(reqs)-1]; last.Method != "POST" || last.Path != "/v1.0/me/translateExchangeIds" {
+		t.Fatalf("%+v", last)
+	}
+	req := reqs[len(reqs)-2]
 	q := query(t, req)
 	if req.Path != "/v1.0/me/messages" || q.Get("$search") != `"offer"` || q.Has("$orderby") {
 		t.Fatalf("%s ? %s", req.Path, req.RawQuery)

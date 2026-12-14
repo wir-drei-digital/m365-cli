@@ -325,8 +325,8 @@ m365 rules disable 2                         # enable, and delete --force
 that forwards or redirects (`forwardTo`, `forwardAsAttachmentTo`, `redirectTo`) keeps sending
 mail out of the mailbox on its own, so it is class `send`: it needs `--force` and
 `policy.send`, and the output carries a warning that names the recipients. Agents must confirm
-such a rule with the person first. Changing a forwarding rule stays class `send` unless the file
-sets each forward it had to `[]`. A rule that deletes is class `delete`. `permanentDelete` is
+such a rule with the person first. Changing only the conditions of a forwarding rule stays class
+`send`; new `actions` replace the old ones whole (as Microsoft does) and are classed alone. A rule that deletes is class `delete`. `permanentDelete` is
 always refused. Rules and categories exist only in the own mailbox; `--mailbox` is refused.
 
 ## Calendar
