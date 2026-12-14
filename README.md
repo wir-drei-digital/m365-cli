@@ -36,11 +36,13 @@ the Credential Manager, mail, calendar and contacts.
   decodes with the console code page and turns `·` or `ü` into garbage. Set this once per session
   (or in the profile) before capturing: `[Console]::OutputEncoding = [Text.Encoding]::UTF8`.
   PowerShell 7, `cmd` and Git Bash need nothing.
-- **Microsoft Defender.** The binaries are not code-signed yet. Defender's machine-learning
-  detection has quarantined an unsigned build right after `m365 auth login`
-  (`Trojan:Win32/Bearfoos.B!ml`, a false positive). Until releases are signed, restore it from
-  the protection history and allow it there, or keep the file in a folder your organisation
-  excludes.
+- **Microsoft Defender.** The binaries are not code-signed yet. An early build that opened the
+  browser through `rundll32` and carried no version information was quarantined right after
+  `m365 auth login` (`Trojan:Win32/Bearfoos.B!ml`, a false positive). Since then the CLI opens
+  the browser with ShellExecute and the `.exe` carries version information and a manifest
+  (`winres/winres.json`); that build signed in without a detection. Machine-learning verdicts can
+  still change. If Defender quarantines `m365.exe`, restore it from the protection history and
+  allow it there.
 
 ## Sign in
 
