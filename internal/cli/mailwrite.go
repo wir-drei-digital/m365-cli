@@ -275,8 +275,9 @@ func (s *mailSession) report(cmd *cobra.Command, r writeResult) error {
 
 func (a *app) mailDraftCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "draft",
-		Short: lookupSpec("mail draft").Summary,
+		Annotations: map[string]string{annotationRunnable: "true"},
+		Use:         "draft",
+		Short:       lookupSpec("mail draft").Summary,
 		Long: "Save a new message as a draft. Recipients are repeatable and comma-separated, each\n" +
 			"\"Name <addr>\" or \"addr\". Nothing is sent; `m365 mail send <ref> --force` sends it.",
 		Args: cobra.NoArgs,
@@ -286,6 +287,7 @@ func (a *app) mailDraftCommand() *cobra.Command {
 		},
 	}
 	addComposeFlags(cmd)
+	cmd.AddCommand(a.mailDraftEditCommand())
 	return cmd
 }
 

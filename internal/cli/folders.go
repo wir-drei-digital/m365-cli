@@ -430,26 +430,38 @@ func (a *app) folderCreateCommand() *cobra.Command {
 			if found < len(segs)-1 && !flagBool(cmd, "parents") {
 				return api.New(api.KindUsage, a.t("folder.need_parents", args[0], segs[found]))
 			}
-			for i := found; i < len(segs); i++ {
-				path := "/mailFolders"
-				if cur != nil {
-					path = "/mailFolders/" + url.PathEscape(cur.ID) + "/childFolders"
-				}
-				resp, err := s.do(http.MethodPost, path, nil, map[string]string{"displayName": segs[i]})
-				if err != nil {
-					return err
-				}
-				var f graphFolder
-				if err := s.decode(resp, "POST "+path, &f); err != nil {
-					return err
-				}
-				cur = nodeOf(f, cur)
+			if cur, err = s.createLevels(cur, segs[found:]); err != nil {
+				return err
 			}
 			return s.printFolder(cmd, "folder.created", cur)
 		},
 	}
 	cmd.Flags().Bool("parents", false, "create missing parent folders too")
 	return cmd
+}
+
+// createLevels creates segs one below the other under cur (nil: the top
+// level) and returns the last.
+func (s *mailSession) createLevels(cur *folderNode, segs []string) (*folderNode, error) {
+	for _, name := range segs {
+		path := "/mailFolders"
+		if cur != nil {
+			path = "/mailFolders/" + url.PathEscape(cur.ID) + "/childFolders"
+		}
+		resp, err := s.do(http.MethodPost, path, nil, map[string]string{"displayName": name})
+		if err != nil {
+			return nil, err
+		}
+		var f graphFolder
+		if err := s.decode(resp, "POST "+path, &f); err != nil {
+			return nil, err
+		}
+		if !validID(f.ID) {
+			return nil, api.New(api.KindServer, s.a.t("mail.bad_id"))
+		}
+		cur = nodeOf(f, cur)
+	}
+	return cur, nil
 }
 
 // changeable resolves a folder that may be renamed, moved or deleted: not a

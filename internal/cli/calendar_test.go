@@ -509,8 +509,9 @@ func TestCatalogEscalatesTo(t *testing.T) {
 			got[e["command"].(string)] = v
 		}
 	}
-	if len(got) != 4 || got["event update"] != "send" || got["event delete"] != "send" ||
-		got["mail move"] != "delete" || got["mail folder move"] != "delete" {
+	if len(got) != 7 || got["event update"] != "send" || got["event delete"] != "send" ||
+		got["mail move"] != "delete" || got["mail folder move"] != "delete" ||
+		got["rules create"] != "send" || got["rules update"] != "send" || got["rules enable"] != "send" {
 		t.Fatalf("%v", got)
 	}
 }

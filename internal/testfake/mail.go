@@ -71,6 +71,7 @@ type mailbox struct {
 	folders    []Folder
 	messages   []*Message
 	categories []Category
+	rules      []map[string]any
 }
 
 // Category is a master category: a name and a preset colour.
@@ -259,6 +260,14 @@ func (g *Graph) serveFolder(w http.ResponseWriter, r *http.Request, mb *mailbox,
 			return true
 		}
 		f := mb.folders[i]
+		if len(segs) >= 2 && segs[1] == "messageRules" {
+			if f.WellKnown != "inbox" {
+				graphError(w, 400, "ErrorInvalidRequest")
+				return true
+			}
+			g.serveRules(w, r, mb, segs[2:], body)
+			return true
+		}
 		switch {
 		case len(segs) == 1 && r.Method == "GET":
 			writeJSON(w, 200, mb.folderJSON(f))
@@ -308,6 +317,8 @@ func (g *Graph) serveFolder(w http.ResponseWriter, r *http.Request, mb *mailbox,
 	}
 	return true
 }
+
+var convFilterRe = regexp.MustCompile(`conversationId eq '((?:[^']|'')*)'`)
 
 var fromFilterRe = regexp.MustCompile(`from/emailAddress/address eq '((?:[^']|'')*)'`)
 
@@ -520,6 +531,7 @@ func (g *Graph) serveMail(w http.ResponseWriter, r *http.Request, body []byte) b
 	case len(segs) == 1 && segs[0] == "messages" && r.Method == "POST":
 		m := &Message{ID: g.nextID("draft"), Folder: "folder-drafts", IsDraft: true, IsRead: true,
 			Received: time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)}
+		m.ConversationID = "conv-" + m.ID
 		if !applyDraft(m, body) {
 			graphError(w, 400, "ErrorInvalidRequest")
 			return true
@@ -632,6 +644,10 @@ func (g *Graph) listMessages(w http.ResponseWriter, mb *mailbox, folderID string
 		}
 		before = t
 	}
+	conv, convSet := "", false
+	if m := convFilterRe.FindStringSubmatch(filter); m != nil {
+		conv, convSet = strings.ReplaceAll(m[1], "''", "'"), true
+	}
 	froms := map[string]bool{}
 	for _, m := range fromFilterRe.FindAllStringSubmatch(filter, -1) {
 		froms[strings.ToLower(strings.ReplaceAll(m[1], "''", "'"))] = true
@@ -653,6 +669,9 @@ func (g *Graph) listMessages(w http.ResponseWriter, mb *mailbox, folderID string
 			continue
 		}
 		if len(froms) > 0 && !froms[strings.ToLower(m.From)] {
+			continue
+		}
+		if convSet && m.ConversationID != conv {
 			continue
 		}
 		if words != "" && !strings.Contains(strings.ToLower(m.Subject+" "+m.Body), words) {
@@ -795,6 +814,15 @@ func (g *Graph) serveMessage(w http.ResponseWriter, r *http.Request, mb *mailbox
 			return
 		}
 		writeJSON(w, 200, attachmentJSON(a))
+	case len(segs) == 2 && segs[0] == "attachments" && r.Method == "DELETE":
+		for i, x := range m.Attachments {
+			if x.ID == segs[1] {
+				m.Attachments = append(m.Attachments[:i], m.Attachments[i+1:]...)
+				w.WriteHeader(204)
+				return
+			}
+		}
+		graphError(w, 404, "ErrorItemNotFound")
 	default:
 		graphError(w, 400, "ErrorInvalidRequest")
 	}
@@ -930,4 +958,102 @@ func (g *Graph) SeedSample() {
 		{ID: MsgOffice, Subject: "Office question", From: "dora@example.com", To: []string{"office@example.com"},
 			Received: day(30, 11), ConversationID: "conv-5", Body: "Is the office open?", UniqueBody: "Is the office open?"},
 	})
+}
+
+// serveRules answers /mailFolders/inbox/messageRules[/{id}].
+func (g *Graph) serveRules(w http.ResponseWriter, r *http.Request, mb *mailbox, segs []string, body []byte) {
+	find := func(id string) int {
+		for i, x := range mb.rules {
+			if x["id"] == id {
+				return i
+			}
+		}
+		return -1
+	}
+	check := func(rule map[string]any) bool {
+		acts, _ := rule["actions"].(map[string]any)
+		for _, k := range []string{"moveToFolder", "copyToFolder"} {
+			if v, ok := acts[k].(string); ok {
+				if _, found := mb.folder(v); !found {
+					graphError(w, 400, "ErrorInvalidParameter")
+					return false
+				}
+			}
+		}
+		return true
+	}
+	switch {
+	case len(segs) == 0 && r.Method == "GET":
+		vals := []map[string]any{}
+		vals = append(vals, mb.rules...)
+		writeJSON(w, 200, map[string]any{"value": vals})
+	case len(segs) == 0 && r.Method == "POST":
+		var rule map[string]any
+		if json.Unmarshal(body, &rule) != nil {
+			graphError(w, 400, "ErrorInvalidRequest")
+			return
+		}
+		if acts, ok := rule["actions"].(map[string]any); !ok || len(acts) == 0 {
+			graphError(w, 400, "ErrorInvalidParameter")
+			return
+		}
+		if !check(rule) {
+			return
+		}
+		rule["id"] = g.nextID("rule")
+		if _, ok := rule["sequence"]; !ok {
+			rule["sequence"] = float64(len(mb.rules) + 1)
+		}
+		if _, ok := rule["isEnabled"]; !ok {
+			rule["isEnabled"] = true
+		}
+		rule["isReadOnly"], rule["hasError"] = false, false
+		mb.rules = append(mb.rules, rule)
+		writeJSON(w, 201, rule)
+	case len(segs) == 1:
+		i := find(segs[0])
+		if i < 0 {
+			graphError(w, 404, "ErrorItemNotFound")
+			return
+		}
+		switch r.Method {
+		case "GET":
+			writeJSON(w, 200, mb.rules[i])
+		case "PATCH":
+			var patch map[string]any
+			if json.Unmarshal(body, &patch) != nil {
+				graphError(w, 400, "ErrorInvalidRequest")
+				return
+			}
+			next := map[string]any{}
+			for k, v := range mb.rules[i] {
+				next[k] = v
+			}
+			for k, v := range patch {
+				next[k] = v
+			}
+			if !check(next) {
+				return
+			}
+			mb.rules[i] = next
+			writeJSON(w, 200, next)
+		case "DELETE":
+			mb.rules = append(mb.rules[:i], mb.rules[i+1:]...)
+			w.WriteHeader(204)
+		default:
+			graphError(w, 405, "ErrorInvalidRequest")
+		}
+	default:
+		graphError(w, 400, "ErrorInvalidRequest")
+	}
+}
+
+// Rules returns copies of the inbox rules of mailbox key.
+func (g *Graph) Rules(key string) []map[string]any {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	raw, _ := json.Marshal(g.mail[strings.ToLower(key)].rules)
+	var out []map[string]any
+	json.Unmarshal(raw, &out)
+	return out
 }

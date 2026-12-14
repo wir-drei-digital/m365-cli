@@ -3,6 +3,8 @@ package e2e
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -399,4 +401,190 @@ func TestCategories(t *testing.T) {
 	expectErr(t, e.run("categories", "create", "Y", "--mailbox", "office"), 2, "refused")
 	expectOK(t, e.run("mail", "list", "--mailbox", "office"))
 	expectOK(t, e.run("mail", "categorize", "office/1", "--add", "Kunde"))
+}
+
+func writeFile(t *testing.T, name, content string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestRulesLifecycle(t *testing.T) {
+	e, g, _ := mailEnv(t, "account.work.mailboxes.office", "office@example.com")
+	g.AddFolders("me", testfake.Folder{ID: "folder-k", Name: "Kunden"},
+		testfake.Folder{ID: "folder-km", Name: "Muster", Parent: "folder-k"})
+	move := writeFile(t, "move.json", `{"displayName":"Muster","sequence":1,"conditions":{"senderContains":["muster.example.com"]},"actions":{"moveToFolder":"Kunden/Muster","stopProcessingRules":true}}`)
+	fwd := writeFile(t, "fwd.json", `{"displayName":"Weiter","sequence":2,"conditions":{"subjectContains":["Rechnung"]},"actions":{"forwardTo":[{"emailAddress":{"address":"buchhaltung@example.com"}}]}}`)
+	perm := writeFile(t, "perm.json", `{"displayName":"Weg","actions":{"permanentDelete":true}}`)
+	missing := writeFile(t, "missing.json", `{"displayName":"Neu","actions":{"moveToFolder":"Projekte/Neu"}}`)
+	bad := writeFile(t, "bad.json", `{"displayName":"x","actions":{"markAsRead":true},"colour":"red"}`)
+
+	expectOK(t, e.run("rules", "create", "--file", move))
+	if req := lastReq(t, g); req.Method != "POST" || !strings.Contains(req.Body, `"moveToFolder":"folder-km"`) {
+		t.Fatalf("%+v", req)
+	}
+	m := jsonOut(t, e.run("rules", "--json"))
+	r0 := m["rules"].([]any)[0].(map[string]any)
+	if r0["forwards"] != false || r0["n"] != float64(1) || r0["name"] != "Muster" {
+		t.Fatalf("%v", r0)
+	}
+
+	n := len(g.Requests())
+	m = expectErr(t, e.run("rules", "create", "--file", fwd), 2, "refused")
+	if msg := m["error"].(string); !strings.Contains(msg, "buchhaltung@example.com") || !strings.Contains(msg, "confirm with the person") {
+		t.Fatalf("%v", msg)
+	}
+	m = expectErr(t, e.run("rules", "create", "--file", fwd, "--force"), 2, "refused")
+	if !strings.Contains(m["error"].(string), "policy.send") {
+		t.Fatalf("%v", m["error"])
+	}
+	if len(since(g, n)) != 0 {
+		t.Fatalf("refusals sent %d requests", len(since(g, n)))
+	}
+	// A dry run is class read: shown without --force.
+	r := e.run("rules", "create", "--file", fwd, "--dry-run", "--json")
+	expectOK(t, r)
+	if d := jsonOut(t, r); d["class"] != "send" || d["rule"] == nil || len(d["warnings"].([]any)) != 1 {
+		t.Fatalf("%v", d)
+	}
+	if writes(g, n) != 0 {
+		t.Fatal("dry run wrote")
+	}
+	expectOK(t, e.run("config", "set", "account.work.policy.send", "true"))
+	expectOK(t, e.run("auth", "login", "--device-code")) // Mail.Send is new
+	r = e.run("rules", "create", "--file", fwd, "--force", "--json")
+	expectOK(t, r)
+	if d := jsonOut(t, r); len(d["warnings"].([]any)) != 1 {
+		t.Fatalf("%v", d)
+	}
+	m = jsonOut(t, e.run("rules", "--json"))
+	if r1 := m["rules"].([]any)[1].(map[string]any); r1["forwards"] != true || r1["forward_to"].([]any)[0] != "buchhaltung@example.com" {
+		t.Fatalf("%v", r1)
+	}
+	if out := e.run("rules"); !strings.Contains(out.stdout, "buchhaltung@example.com") {
+		t.Fatalf("%q", out.stdout)
+	}
+
+	expectErr(t, e.run("rules", "create", "--file", perm, "--force"), 2, "refused")
+	expectErr(t, e.run("rules", "create", "--file", bad), 1, "validation")
+	expectErr(t, e.run("rules", "create", "--file", missing), 1, "validation")
+	expectOK(t, e.run("rules", "create", "--file", missing, "--create-folders"))
+	found := false
+	for _, f := range g.Folders("me") {
+		if f.Name == "Neu" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("folder not created")
+	}
+
+	// show prints Graph's shape; it can be written back with update.
+	show := e.run("rules", "show", "1", "--json")
+	expectOK(t, show)
+	back := writeFile(t, "back.json", strings.Replace(show.stdout, `"Muster"`, `"Muster AG"`, 1))
+	expectOK(t, e.run("rules", "update", "1", "--file", back))
+	if g.Rules("me")[0]["displayName"] != "Muster AG" {
+		t.Fatalf("%v", g.Rules("me")[0])
+	}
+	// Changing only the conditions of the forwarding rule keeps it send.
+	cond := writeFile(t, "cond.json", `{"conditions":{"subjectContains":["Faktura"]}}`)
+	expectOK(t, e.run("config", "set", "account.work.policy.send", "false"))
+	expectErr(t, e.run("rules", "update", "2", "--file", cond, "--force"), 2, "refused")
+	expectErr(t, e.run("rules", "enable", "2", "--force"), 2, "refused")
+	expectOK(t, e.run("rules", "disable", "2"))
+	if g.Rules("me")[1]["isEnabled"] != false {
+		t.Fatalf("%v", g.Rules("me")[1])
+	}
+	expectErr(t, e.run("rules", "delete", "1"), 2, "refused")
+	expectOK(t, e.run("rules", "delete", "1", "--force"))
+	if len(g.Rules("me")) != 2 {
+		t.Fatalf("%d rules", len(g.Rules("me")))
+	}
+	expectErr(t, e.run("rules", "show", "9"), 2, "usage")
+
+	n = len(g.Requests())
+	for _, args := range [][]string{{"rules"}, {"rules", "show", "1"}, {"rules", "create", "--file", move},
+		{"rules", "disable", "1"}, {"rules", "delete", "1", "--force"}} {
+		expectErr(t, e.run(append(args, "--mailbox", "office")...), 2, "refused")
+	}
+	if len(since(g, n)) != 0 {
+		t.Fatal("mailbox refusals sent requests")
+	}
+
+	p := testfake.NewGraph()
+	defer p.Close()
+	p.SeedSample()
+	px := proxyEnv(t, p)
+	expectErr(t, px.run("rules", "create", "--file", move), 2, "refused")
+}
+
+func TestDraftEdit(t *testing.T) {
+	e, g, _ := mailEnv(t)
+	out := jsonOut(t, e.run("mail", "draft", "--to", "a@example.com", "--subject", "Hallo", "--body", "Text", "--json"))
+	ref, id := out["ref"].(string), out["id"].(string)
+	small := writeFile(t, "small.txt", "klein")
+	big := filepath.Join(t.TempDir(), "big.bin")
+	if err := os.WriteFile(big, make([]byte, 4<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := e.run("mail", "draft", "edit", ref, "--subject", "Neu", "--to", "b@example.com", "--body", "Neuer Text",
+		"--attach", small, "--attach", big, "--json")
+	expectOK(t, r)
+	d, _ := g.Message("me", id)
+	if d.Subject != "Neu" || d.Body != "Neuer Text" || strings.Join(d.To, ",") != "b@example.com" || len(d.Attachments) != 2 {
+		t.Fatalf("%+v", d)
+	}
+	if ups := g.Uploads(); len(ups) != 1 || !ups[0].Done {
+		t.Fatalf("%+v", ups)
+	}
+	expectOK(t, e.run("mail", "draft", "edit", ref, "--remove-attachment", "1"))
+	if d, _ = g.Message("me", id); len(d.Attachments) != 1 || d.Attachments[0].Name != "big.bin" {
+		t.Fatalf("%+v", d.Attachments)
+	}
+	expectErr(t, e.run("mail", "draft", "edit", ref, "--remove-attachment", "5"), 2, "usage")
+	expectErr(t, e.run("mail", "draft", "edit", ref), 2, "usage")
+	// Omitted recipient flags leave the list alone.
+	expectOK(t, e.run("mail", "draft", "edit", ref, "--cc", "c@example.com"))
+	if d, _ = g.Message("me", id); strings.Join(d.To, ",") != "b@example.com" || strings.Join(d.Cc, ",") != "c@example.com" {
+		t.Fatalf("%+v", d)
+	}
+	inbox := jsonOut(t, e.run("mail", "list", "--json"))["messages"].([]any)[0].(map[string]any)["ref"].(string)
+	m := expectErr(t, e.run("mail", "draft", "edit", inbox, "--subject", "x"), 2, "refused")
+	if !strings.Contains(m["error"].(string), "not a draft") {
+		t.Fatalf("%v", m["error"])
+	}
+	ro := *e
+	ro.vars = append(append([]string(nil), e.vars...), "M365_READ_ONLY=1")
+	expectErr(t, ro.run("mail", "draft", "edit", ref, "--subject", "x"), 2, "refused")
+}
+
+func TestDraftEditBodyOnForwardRefused(t *testing.T) {
+	e, g, _ := mailEnv(t)
+	expectOK(t, e.run("mail", "list"))
+	out := jsonOut(t, e.run("mail", "forward", "work/2", "--to", "x@example.com", "--body", "FYI", "--json"))
+	ref, id := out["ref"].(string), out["id"].(string)
+	before, _ := g.Message("me", id)
+	n := len(g.Requests())
+	m := expectErr(t, e.run("mail", "draft", "edit", ref, "--body", "replaced"), 2, "refused")
+	if !strings.Contains(m["error"].(string), "mail forward") {
+		t.Fatalf("%v", m["error"])
+	}
+	if writes(g, n) != 0 {
+		t.Fatal("refusal wrote")
+	}
+	if after, _ := g.Message("me", id); after.Body != before.Body {
+		t.Fatal("body changed")
+	}
+	small := writeFile(t, "small.txt", "klein")
+	expectOK(t, e.run("mail", "draft", "edit", ref, "--attach", small, "--subject", "FW: anders"))
+	if after, _ := g.Message("me", id); len(after.Attachments) != len(before.Attachments)+1 || after.Subject != "FW: anders" {
+		t.Fatalf("%+v", after)
+	}
+	// A reply draft too.
+	out = jsonOut(t, e.run("mail", "reply", "work/1", "--body", "Danke", "--json"))
+	expectErr(t, e.run("mail", "draft", "edit", out["ref"].(string), "--body", "x"), 2, "refused")
 }

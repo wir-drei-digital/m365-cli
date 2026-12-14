@@ -93,6 +93,79 @@ var organize = map[string]map[string]string{
 	"categories.need_name": {EN: "the category name is missing", DE: "der Kategoriename fehlt"},
 	"categories.none":      {EN: "no categories", DE: "keine Kategorien"},
 
+	// draft edit
+	"draft_edit.body_on_reply": {
+		EN: "%s is a reply or forward (or that cannot be ruled out): its body holds the quoted original, which --body would replace; create a new one with `mail reply` or `mail forward` and the right text, and delete the old draft. Subject, recipients and attachments can be changed",
+		DE: "%s ist eine Antwort oder Weiterleitung (oder das lässt sich nicht ausschliessen): der Text enthält das zitierte Original, das --body ersetzen würde; erstelle mit `mail reply` oder `mail forward` eine neue mit dem richtigen Text und lösche den alten Entwurf. Betreff, Empfänger und Anhänge lassen sich ändern",
+	},
+	"draft_edit.not_draft": {
+		EN: "%s is not a draft; only drafts can be edited",
+		DE: "%s ist kein Entwurf; ändern lassen sich nur Entwürfe",
+	},
+	"draft_edit.nothing": {
+		EN: "say what to change: --to, --cc, --bcc, --subject, --body, --attach or --remove-attachment",
+		DE: "sag, was sich ändern soll: --to, --cc, --bcc, --subject, --body, --attach oder --remove-attachment",
+	},
+
+	// rules
+	"rules.actions_object": {EN: "actions must be a JSON object", DE: "actions muss ein JSON-Objekt sein"},
+	"rules.bad_ref": {
+		EN: "%q is neither a rule number nor a rule id; list them with `m365 rules`",
+		DE: "%q ist weder eine Regelnummer noch eine Regel-ID; liste sie mit `m365 rules` auf",
+	},
+	"rules.created":  {EN: "Rule created: %s", DE: "Regel angelegt: %s"},
+	"rules.deleted":  {EN: "Rule deleted: %s", DE: "Regel gelöscht: %s"},
+	"rules.deletes":  {EN: "deletes", DE: "löscht"},
+	"rules.disabled": {EN: "Rule switched off: %s", DE: "Regel ausgeschaltet: %s"},
+	"rules.enabled":  {EN: "Rule switched on: %s", DE: "Regel eingeschaltet: %s"},
+	"rules.file_too_big": {
+		EN: "the rule file is larger than %d KB",
+		DE: "die Regeldatei ist grösser als %d KB",
+	},
+	"rules.file_unreadable": {EN: "cannot read the rule file %s", DE: "die Regeldatei %s lässt sich nicht lesen"},
+	"rules.forward_notice": {
+		EN: "this rule sends mail to %s outside this mailbox on its own from now on; confirm with the person first",
+		DE: "diese Regel schickt ab jetzt von selbst Mails an %s ausserhalb dieses Postfachs; kläre das zuerst mit der Person",
+	},
+	"rules.forwards_to": {EN: "forwards to %s", DE: "leitet weiter an %s"},
+	"rules.has_error":   {EN: "has an error", DE: "fehlerhaft"},
+	"rules.need_file":   {EN: "--file is missing: the rule as JSON, or - for stdin", DE: "--file fehlt: die Regel als JSON oder - für stdin"},
+	"rules.no_actions": {
+		EN: "the rule has no actions; a rule needs at least one (see Microsoft's messageRuleActions)",
+		DE: "die Regel hat keine Aktionen; eine Regel braucht mindestens eine (siehe Microsofts messageRuleActions)",
+	},
+	"rules.no_folder": {
+		EN: "folder %q does not exist; create it with `m365 mail folder create` or add --create-folders",
+		DE: "Ordner %q gibt es nicht; lege ihn mit `m365 mail folder create` an oder ergänze --create-folders",
+	},
+	"rules.no_number": {
+		EN: "there is no rule %d; there are %d (see `m365 rules`)",
+		DE: "es gibt keine Regel %d; es gibt %d (siehe `m365 rules`)",
+	},
+	"rules.none":       {EN: "no inbox rules", DE: "keine Posteingangsregeln"},
+	"rules.not_object": {EN: "the rule file is not a JSON object", DE: "die Regeldatei ist kein JSON-Objekt"},
+	"rules.off":        {EN: "off", DE: "aus"},
+	"rules.on":         {EN: "on", DE: "ein"},
+	"rules.permanent_delete": {
+		EN: "permanentDelete removes mail for good; this CLI never sets it, use delete (to Deleted Items) instead",
+		DE: "permanentDelete entfernt Mails endgültig; dieses CLI setzt das nie, nimm stattdessen delete (in die gelöschten Elemente)",
+	},
+	"rules.read_only": {
+		EN: "rule %q is read-only (managed elsewhere) and cannot be changed here",
+		DE: "Regel %q ist schreibgeschützt (anderswo verwaltet) und lässt sich hier nicht ändern",
+	},
+	"rules.unknown_action": {
+		EN: "unknown rule action %q",
+		DE: "unbekannte Regelaktion %q",
+	},
+	"rules.unknown_field": {
+		EN: "unknown field %q in the rule; allowed: displayName, sequence, isEnabled, conditions, exceptions, actions",
+		DE: "unbekanntes Feld %q in der Regel; erlaubt sind displayName, sequence, isEnabled, conditions, exceptions, actions",
+	},
+	"rules.updated":             {EN: "Rule changed: %s", DE: "Regel geändert: %s"},
+	"rules.would_create_folder": {EN: "would create folder %s", DE: "würde Ordner %s anlegen"},
+	"rules.would_save":          {EN: "would save this rule (class %s):", DE: "würde diese Regel speichern (Klasse %s):"},
+
 	// senders
 	"senders.domains": {EN: "domains:", DE: "Domains:"},
 	"senders.head":    {EN: "%d messages in %s, by sender:", DE: "%d Nachrichten in %s, nach Absender:"},
