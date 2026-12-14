@@ -25,3 +25,14 @@ func TestScan(t *testing.T) {
 		}
 	}
 }
+
+// The commit attribution line of the coding agent uses a fixed no-reply
+// address; any other address at that domain is still a finding.
+func TestScanAllowsAttributionNoReply(t *testing.T) {
+	if got := Scan("Co-Authored-By: Claude <noreply@anthropic.com>"); len(got) != 0 {
+		t.Fatal(got)
+	}
+	if got := Scan("someone" + "@anthropic.com"); len(got) != 1 {
+		t.Fatal(got)
+	}
+}
